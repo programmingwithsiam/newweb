@@ -23,6 +23,11 @@
     "helmet": "^8.1.0",
     "three": "^0.187.0"
   },
+  "overrides": {
+    "jwks-rsa": {
+      "jose": "5.10.0"
+    }
+  },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^3.0.4",
     "esbuild": "^0.28.2",
