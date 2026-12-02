@@ -35,7 +35,7 @@ module.exports = async function handler(request, response) {
     if (resource.asset_folder !== `users/${uid}/${kind}`) {
       return json(response, 403, { error: 'Uploaded media is outside the permitted account folder.' });
     }
-    const maxBytes = kind === 'image' ? 5 * 1024 * 1024 : kind === 'reel' ? 60 * 1024 * 1024 : 50 * 1024 * 1024;
+    const maxBytes = kind === 'image' ? 5 * 1024 * 1024 : kind === 'reel' ? 60 * 1024 * 1024 : 100 * 1024 * 1024;
     const validImage = kind === 'image' && resourceType === 'image' && ['jpg', 'jpeg', 'png', 'webp'].includes(resource.format);
     const validVideo = kind !== 'image' && resourceType === 'video' && ['mp4', 'webm'].includes(resource.format);
     if ((!validImage && !validVideo) || resource.bytes > maxBytes ||

@@ -1788,15 +1788,30 @@ footer {
 }
 
 .reveal {
-  opacity: 0;
-  transform: translateY(36px);
-  transition:
-    opacity 0.8s var(--ease),
-    transform 0.8s var(--ease);
+  opacity: 1;
+  transform: none;
 }
 
-#siteRoot.show .reveal,
-.reveal.in {
+html.motion-full .reveal,
+html.motion-balanced .reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.7s var(--ease),
+    transform 0.7s var(--ease);
+}
+
+html.motion-balanced .reveal {
+  transform: translateY(18px);
+  transition-duration: 0.45s;
+}
+
+html.motion-full #siteRoot.show .reveal.in,
+html.motion-full .reveal.in,
+html.motion-balanced #siteRoot.show .reveal.in,
+html.motion-balanced .reveal.in,
+html.motion-reduced .reveal,
+html.motion-off .reveal {
   opacity: 1;
   transform: none;
 }

@@ -1,0 +1,97 @@
+html[data-cinematic-background] {
+  min-height: 100%;
+  background: #08090b;
+}
+
+body[data-cinematic-background] {
+  isolation: isolate;
+  background: transparent !important;
+}
+
+.cinematic-background-layer {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  isolation: isolate;
+}
+
+.cinematic-fallback,
+.community-cinematic-fallback,
+canvas.cinematic-background {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.cinematic-fallback,
+.community-cinematic-fallback {
+  z-index: 0;
+  background:
+    radial-gradient(ellipse at 78% 20%, rgba(135, 186, 153, .13), transparent 35%),
+    radial-gradient(ellipse at 14% 72%, rgba(76, 118, 163, .12), transparent 42%),
+    radial-gradient(ellipse at 54% 52%, rgba(152, 165, 181, .035), transparent 58%),
+    linear-gradient(128deg, #07090d 0%, #11161b 48%, #080a0d 100%);
+}
+
+canvas.cinematic-background {
+  z-index: 1;
+  display: block;
+}
+
+canvas.cinematic-background[hidden] {
+  display: none;
+}
+
+body[data-cinematic-background] > .cinematic-content-layer {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+}
+
+body.course-learning-page[data-cinematic-background] #learningLoading:not(.cws-done) {
+  background:
+    linear-gradient(90deg, rgba(142, 175, 255, .043) 1px, transparent 1px) 0 0 / 42px 42px,
+    linear-gradient(rgba(142, 175, 255, .035) 1px, transparent 1px) 0 0 / 42px 42px,
+    rgba(4, 8, 12, .62) !important;
+}
+
+html.motion-reduced canvas.cinematic-background:not([hidden]) {
+  display: block;
+}
+
+html.motion-off .cinematic-background-layer,
+html[data-embedded] .cinematic-background-layer,
+html[data-theme="light"] .cinematic-background-layer {
+  display: none;
+}
+
+html[data-theme="light"][data-cinematic-background] {
+  background: var(--bg, #f0f2f5);
+}
+
+html[data-theme="light"] body[data-cinematic-background] {
+  background: var(--bg, #f0f2f5) !important;
+}
+
+html[data-embedded] body[data-cinematic-background] {
+  background: transparent !important;
+}
+
+.cinematic-content-layer .admin-shell {
+  background: rgba(21, 28, 25, .68);
+}
+
+html[data-embedded] .cinematic-content-layer,
+html[data-theme="light"] .cinematic-content-layer {
+  background: transparent;
+}
+
+@media (max-width: 760px) {
+  body[data-cinematic-background] > .cinematic-content-layer {
+    min-height: 100dvh;
+  }
+}

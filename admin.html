@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-cinematic-background>
 
 <head>
   <meta charset="utf-8" />
@@ -2501,9 +2501,16 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="/assets/css/scroll-and-ui.css?v=20261127-fullsite-background-1">
+  <link rel="stylesheet" href="/assets/css/cinematic-background.css?v=20261203-background-polish-1">
 </head>
 
-<body>
+<body data-cinematic-background>
+  <div class="cinematic-background-layer" aria-hidden="true">
+    <div class="cinematic-fallback"></div>
+    <canvas id="cinematic-background" class="cinematic-background" hidden></canvas>
+  </div>
+  <div class="cinematic-content-layer">
 
   <div class="admin-shell">
 
@@ -5632,7 +5639,8 @@
     }
 
   </script>
-
+  <script type="module" src="/assets/js/cinematic-background.js?v=20261203-background-polish-1"></script>
+  </div>
 </body>
 
 </html>

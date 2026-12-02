@@ -1,35 +1,3 @@
-/* Scroll cue + UI tweaks */
-.scroll-cue{
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 28px;
-  width: 40px;
-  height: 60px;
-  border-radius: 24px;
-  border: 1px solid rgba(255,255,255,0.04);
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 8px;
-  background: linear-gradient(180deg, rgba(255,255,255,0.015), rgba(0,0,0,0.02));
-  box-shadow: 0 8px 24px rgba(2,6,23,0.45);
-  z-index: 60;
-}
-.scroll-cue span{
-  width: 6px;
-  height: 6px;
-  background: linear-gradient(90deg,#ffd43b,#06b6d4);
-  border-radius: 50%;
-  display: block;
-  animation: cue 1.6s infinite;
-}
-@keyframes cue{
-  0%{ transform: translateY(0); opacity: .9 }
-  50%{ transform: translateY(18px); opacity: .4 }
-  100%{ transform: translateY(0); opacity: .9 }
-}
-
 /* Make chat toggle more visible */
 .chat-toggle-btn{ 
   right: 88px;
@@ -46,6 +14,384 @@
 .chat-toggle-btn .chat-icon{ font-size: 1.4rem; color: #fff }
 
 @media (max-width: 760px){
-  .scroll-cue{ display:none }
   .chat-toggle-btn{ right: 78px; bottom: 12px; width:56px; height:56px }
+}
+
+/* User-controlled cinematic motion system */
+.motion-preference {
+  position: fixed;
+  right: 20px;
+  bottom: 92px;
+  z-index: 140;
+  font-family: Inter, sans-serif;
+}
+
+.motion-preference-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 999px;
+  color: #f7f8fb;
+  background: rgba(12,16,25,.82);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 14px 34px rgba(0,0,0,.28);
+  cursor: pointer;
+}
+
+.motion-preference-toggle i {
+  color: #a78bfa;
+}
+
+.motion-preference-panel {
+  position: absolute;
+  right: 0;
+  bottom: 52px;
+  width: min(320px, calc(100vw - 40px));
+  padding: 12px;
+  border: 1px solid rgba(255,255,255,.11);
+  border-radius: 18px;
+  background: rgba(10,13,21,.96);
+  box-shadow: 0 24px 70px rgba(0,0,0,.48);
+  backdrop-filter: blur(20px);
+}
+
+.motion-preference-panel[hidden] { display: none; }
+
+.motion-preference-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 6px 10px;
+}
+
+.motion-preference-head strong,
+.motion-preference-head small {
+  display: block;
+}
+
+.motion-preference-head strong { font-size: .86rem; }
+.motion-preference-head small { margin-top: 3px; color: #98a1b2; font-size: .72rem; }
+
+.motion-preference-close {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  color: #aeb6c4;
+  background: transparent;
+  cursor: pointer;
+  font-size: 1.2rem;
+}
+
+.motion-options {
+  display: grid;
+  gap: 6px;
+}
+
+.motion-options button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  text-align: left;
+  color: #f5f7fb;
+  background: rgba(255,255,255,.035);
+  cursor: pointer;
+}
+
+.motion-options button span { font-size: .82rem; font-weight: 700; }
+.motion-options button small { color: #98a1b2; font-size: .7rem; }
+.motion-options button.is-selected {
+  border-color: rgba(167,139,250,.48);
+  background: rgba(167,139,250,.12);
+}
+
+html.motion-full .hero-content {
+  animation: hero-cinematic-in .85s cubic-bezier(.16,1,.3,1) both;
+}
+
+html.motion-full .hero-photo {
+  animation: hero-photo-in 1s cubic-bezier(.16,1,.3,1) .12s both;
+}
+
+html.motion-full .cinematic-item,
+html.motion-balanced .cinematic-item {
+  transition: opacity .45s cubic-bezier(.16,1,.3,1), transform .45s cubic-bezier(.16,1,.3,1);
+}
+
+html.motion-full .cinematic-item { transition-duration: .7s; }
+html.motion-balanced .cinematic-item { transition-duration: .35s; }
+
+@keyframes hero-cinematic-in {
+  from { opacity: 0; transform: translate3d(-28px, 18px, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes hero-photo-in {
+  from { opacity: 0; transform: translate3d(34px, 12px, 0) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
+
+html.motion-reduced *,
+html.motion-off * {
+  scroll-behavior: auto !important;
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important;
+}
+
+html.motion-reduced body::before,
+html.motion-off body::before,
+html.motion-reduced #particles,
+html.motion-off #particles {
+  animation: none !important;
+  display: none;
+}
+
+/* Cinematic depth environment */
+.cinematic-background {
+  --cinematic-mx: 0;
+  --cinematic-my: 0;
+  --cinematic-scroll: 0;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  perspective: 900px;
+  transform-style: preserve-3d;
+}
+
+.cinematic-depth,
+.cinematic-glow,
+.cinematic-grid-plane,
+.cinematic-orbit,
+.cinematic-shard {
+  position: absolute;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.cinematic-depth-back {
+  inset: -14%;
+  background:
+    radial-gradient(circle at 76% 22%, rgba(167,139,250,.13), transparent 18%),
+    radial-gradient(circle at 22% 68%, rgba(56,189,248,.08), transparent 22%);
+  transform:
+    translate3d(calc(var(--cinematic-mx) * -8px), calc(var(--cinematic-my) * -5px), -180px)
+    rotateX(calc(var(--cinematic-scroll) * 2deg));
+  filter: blur(2px);
+}
+
+.cinematic-glow {
+  width: 46vw;
+  height: 46vw;
+  max-width: 620px;
+  max-height: 620px;
+  border-radius: 50%;
+  filter: blur(48px);
+  opacity: .16;
+  mix-blend-mode: screen;
+}
+
+.cinematic-glow-violet {
+  left: -18%;
+  top: 8%;
+  background: rgba(124,58,237,.7);
+  animation: cinematic-glow-drift 22s ease-in-out infinite alternate;
+}
+
+.cinematic-glow-cyan {
+  right: -20%;
+  bottom: -18%;
+  background: rgba(34,211,238,.48);
+  animation: cinematic-glow-drift 28s ease-in-out infinite alternate-reverse;
+}
+
+.cinematic-grid-plane {
+  left: 50%;
+  bottom: -42%;
+  width: 110%;
+  height: 70%;
+  opacity: .075;
+  background-image:
+    linear-gradient(rgba(167,139,250,.38) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(167,139,250,.38) 1px, transparent 1px);
+  background-size: 54px 54px;
+  transform:
+    translateX(-50%)
+    rotateX(68deg)
+    translate3d(calc(var(--cinematic-mx) * 10px), calc(var(--cinematic-scroll) * 70px), 40px);
+  mask-image: linear-gradient(to bottom, transparent 4%, #000 54%, transparent 100%);
+}
+
+.cinematic-orbit {
+  border: 1px solid rgba(167,139,250,.12);
+  border-radius: 50%;
+  box-shadow: inset 0 0 24px rgba(167,139,250,.025), 0 0 30px rgba(34,211,238,.025);
+}
+
+.cinematic-orbit span {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c4b5fd;
+  box-shadow: 0 0 18px rgba(167,139,250,.9);
+}
+
+.cinematic-orbit-one {
+  width: 310px;
+  height: 310px;
+  right: 8%;
+  top: 18%;
+  transform:
+    translate3d(calc(var(--cinematic-mx) * 18px), calc(var(--cinematic-my) * 14px), 70px)
+    rotateX(62deg) rotateZ(-18deg);
+  animation: cinematic-orbit-float 18s ease-in-out infinite;
+}
+
+.cinematic-orbit-one span {
+  left: 12%;
+  top: 20%;
+}
+
+.cinematic-orbit-two {
+  width: 170px;
+  height: 170px;
+  left: 10%;
+  bottom: 12%;
+  transform:
+    translate3d(calc(var(--cinematic-mx) * -12px), calc(var(--cinematic-my) * 9px), 30px)
+    rotateX(68deg) rotateZ(28deg);
+  animation: cinematic-orbit-float 24s ease-in-out infinite reverse;
+}
+
+.cinematic-orbit-two span {
+  right: 8%;
+  bottom: 27%;
+  background: #67e8f9;
+  box-shadow: 0 0 18px rgba(103,232,249,.8);
+}
+
+.cinematic-shard {
+  width: 78px;
+  height: 78px;
+  border: 1px solid rgba(196,181,253,.16);
+  background: linear-gradient(135deg, rgba(167,139,250,.08), rgba(34,211,238,.018));
+  clip-path: polygon(50% 0, 100% 38%, 76% 100%, 12% 82%, 0 30%);
+  box-shadow: 0 18px 40px rgba(60,30,120,.14);
+  backdrop-filter: blur(2px);
+}
+
+.cinematic-shard-one {
+  right: 22%;
+  bottom: 20%;
+  transform:
+    translate3d(calc(var(--cinematic-mx) * 24px), calc(var(--cinematic-my) * 18px), 120px)
+    rotate(18deg);
+  animation: cinematic-shard-float 14s ease-in-out infinite;
+}
+
+.cinematic-shard-two {
+  width: 44px;
+  height: 44px;
+  left: 18%;
+  top: 24%;
+  opacity: .75;
+  transform:
+    translate3d(calc(var(--cinematic-mx) * -18px), calc(var(--cinematic-my) * -14px), 90px)
+    rotate(-32deg);
+  animation: cinematic-shard-float 19s ease-in-out infinite reverse;
+}
+
+@keyframes cinematic-glow-drift {
+  0% { transform: translate3d(-2%, -1%, 0) scale(.96); }
+  100% { transform: translate3d(4%, 3%, 0) scale(1.08); }
+}
+
+@keyframes cinematic-orbit-float {
+  0%, 100% { margin-top: 0; margin-left: 0; }
+  50% { margin-top: -18px; margin-left: 8px; }
+}
+
+@keyframes cinematic-shard-float {
+  0%, 100% { rotate: 0deg; translate: 0 0; }
+  50% { rotate: 8deg; translate: 0 -14px; }
+}
+
+html.motion-balanced .cinematic-orbit,
+html.motion-balanced .cinematic-shard,
+html.motion-balanced .cinematic-glow {
+  animation-duration: 40s;
+}
+
+html.motion-balanced .cinematic-orbit-two,
+html.motion-balanced .cinematic-shard-two {
+  display: none;
+}
+
+html.motion-balanced .cinematic-grid-plane {
+  opacity: .04;
+}
+
+html.motion-reduced .cinematic-background,
+html.motion-off .cinematic-background {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .motion-preference { right: 12px; bottom: 78px; }
+  .motion-preference-toggle { width: 42px; padding: 0; justify-content: center; }
+  .motion-preference-toggle span { display: none; }
+}
+
+/* The cinematic background is rendered by a real Three.js scene. */
+#siteRoot {
+  position: relative;
+  isolation: isolate;
+}
+
+.cinematic-fallback,
+canvas.cinematic-background {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.cinematic-fallback {
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 72% 45%, rgba(176, 181, 190, .09), transparent 36%),
+    radial-gradient(ellipse at 76% 48%, rgba(126, 132, 142, .045), transparent 48%),
+    linear-gradient(145deg, #090a0d, #111216 55%, #08090b);
+}
+
+canvas.cinematic-background {
+  z-index: 0;
+  display: block;
+}
+
+canvas.cinematic-background[hidden] {
+  display: none;
+}
+
+html.motion-reduced canvas.cinematic-background:not([hidden]) {
+  display: block;
+}
+
+html.motion-off canvas.cinematic-background {
+  display: none;
+}
+
+.hero-bg-grid {
+  display: none;
 }

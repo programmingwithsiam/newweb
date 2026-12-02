@@ -10,35 +10,122 @@ export function initParticles() {
   const canvas = document.getElementById('particles');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
-  let w, h, dots;
+  let w = 0;
+  let h = 0;
+  let dpr = 1;
+  let dots = [];
+  let animationFrame = 0;
+  let running = true;
+  let visible = true;
+  let lastFrame = 0;
+  let mouseX = 0;
+  let mouseY = 0;
+  let targetMouseX = 0;
+  let targetMouseY = 0;
+  let scrollY = 0;
+  let stage = document.querySelector('.cinematic-background');
 
   function resize() {
-    w = canvas.width = window.innerWidth;
-    h = canvas.height = document.documentElement.scrollHeight;
+    w = window.innerWidth;
+    h = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, window.innerWidth < 760 ? 1.25 : 1.5);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const mode = document.documentElement.dataset.motion || 'balanced';
+    const mobile = w < 760;
+    const count = mobile
+      ? (mode === 'full' ? 24 : 12)
+      : (mode === 'full' ? 68 : 32);
+    dots = Array.from({ length: count }, (_, index) => ({
+      x: (Math.random() - 0.5) * w * 1.35,
+      y: (Math.random() - 0.5) * h * 1.35,
+      z: 0.25 + Math.random() * 0.75,
+      size: 0.45 + Math.random() * (mobile ? 1.1 : 1.8),
+      speed: 0.015 + Math.random() * (mode === 'full' ? 0.035 : 0.018),
+      phase: Math.random() * Math.PI * 2,
+      violet: index % 5 === 0
+    }));
   }
   resize();
   window.addEventListener('resize', resize);
 
-  const count = Math.min(36, Math.floor(window.innerWidth / 40));
-  dots = Array.from({ length: count }, () => ({
-    x: Math.random() * w, y: Math.random() * h,
-    vy: -(Math.random() * 0.12 + 0.03),
-    r: Math.random() * 1.3 + 0.5
-  }));
+  function onPointerMove(event) {
+    targetMouseX = (event.clientX / w - 0.5) * 2;
+    targetMouseY = (event.clientY / h - 0.5) * 2;
+  }
+
+  function onScroll() {
+    scrollY = window.scrollY || 0;
+  }
+
+  window.addEventListener('pointermove', onPointerMove, { passive: true });
+  window.addEventListener('scroll', onScroll, { passive: true });
+
+  document.addEventListener('visibilitychange', () => {
+    visible = !document.hidden;
+    if (visible && running) {
+      cancelAnimationFrame(animationFrame);
+      lastFrame = 0;
+      animationFrame = requestAnimationFrame(draw);
+    }
+  });
 
   function draw() {
+    if (!running || !visible) return;
+    const mode = document.documentElement.dataset.motion || 'balanced';
+    const frameInterval = mode === 'full' ? 16 : 32;
+    const now = performance.now();
+    if (now - lastFrame < frameInterval) {
+      animationFrame = requestAnimationFrame(draw);
+      return;
+    }
+    lastFrame = now;
+
+    mouseX += (targetMouseX - mouseX) * (mode === 'full' ? 0.025 : 0.012);
+    mouseY += (targetMouseY - mouseY) * (mode === 'full' ? 0.025 : 0.012);
+    if (stage) {
+      stage.style.setProperty('--cinematic-mx', `${mouseX.toFixed(3)}`);
+      stage.style.setProperty('--cinematic-my', `${mouseY.toFixed(3)}`);
+      stage.style.setProperty('--cinematic-scroll', `${Math.min(scrollY / 900, 1).toFixed(3)}`);
+    }
+
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(255,212,59,0.28)';
-    dots.forEach(p => {
-      p.y += p.vy;
-      if (p.y < -10) p.y = h + 10;
+    dots.forEach((p, index) => {
+      p.y -= p.speed;
+      p.phase += mode === 'full' ? 0.0025 : 0.001;
+      if (p.y < -h * 0.7) p.y = h * 0.7;
+
+      const depth = 0.55 + p.z * 0.65;
+      const drift = Math.sin(p.phase + index) * (mode === 'full' ? 9 : 4) * p.z;
+      const x = w * 0.5 + (p.x + drift - mouseX * 18 * p.z) * depth;
+      const y = h * 0.5 + (p.y - mouseY * 12 * p.z - scrollY * 0.018 * p.z) * depth;
+      if (x < -20 || x > w + 20 || y < -20 || y > h + 20) return;
+
+      const radius = p.size * (0.65 + p.z * 1.15);
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = p.violet ? `rgba(167,139,250,${0.12 + p.z * 0.24})` : `rgba(214,231,255,${0.10 + p.z * 0.22})`;
+      ctx.shadowBlur = mode === 'full' ? 8 * p.z : 3 * p.z;
+      ctx.shadowColor = p.violet ? 'rgba(167,139,250,.45)' : 'rgba(120,190,255,.35)';
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
     });
-    requestAnimationFrame(draw);
+    ctx.shadowBlur = 0;
+    animationFrame = requestAnimationFrame(draw);
   }
-  draw();
+  animationFrame = requestAnimationFrame(draw);
+
+  return () => {
+    running = false;
+    cancelAnimationFrame(animationFrame);
+    window.removeEventListener('resize', resize);
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('scroll', onScroll);
+    ctx.clearRect(0, 0, w, h);
+  };
 }
 
 /* ---------- Hash-based portfolio pages ---------- */
@@ -226,6 +313,12 @@ export function initTypedText() {
 
 /* ---------- Scroll reveal animation ---------- */
 export function initRevealOnScroll() {
+  const mode = document.documentElement.dataset.motion || 'balanced';
+  if (mode === 'off' || mode === 'reduced') {
+    document.querySelectorAll('.reveal, .cinematic-item').forEach(item => item.classList.add('in'));
+    return;
+  }
+
   const items = document.querySelectorAll('.reveal');
   const obs = new IntersectionObserver((entries) => {
     entries.forEach(e => {
@@ -242,8 +335,7 @@ export function initRevealOnScroll() {
 export function initTiltCards() {
   const cards = document.querySelectorAll('.tilt-card');
   const canTilt = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!canTilt || reduceMotion) return;
+  if (!canTilt) return;
 
   const maxTilt = 7;
 
@@ -252,6 +344,7 @@ export function initTiltCards() {
     card.dataset.tiltInitialized = 'true';
 
     card.addEventListener('pointermove', (e) => {
+      if (document.documentElement.dataset.motion !== 'full') return;
       const rect = card.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       const x = e.clientX - rect.left;
@@ -274,7 +367,10 @@ export function initTiltCards() {
 
 /* ---------- Hero 3D parallax (mouse-follow) ---------- */
 export function initHero3dParallax() {
+  if (document.documentElement.dataset.heroParallaxInitialized === 'true') return;
+  document.documentElement.dataset.heroParallaxInitialized = 'true';
   document.addEventListener('mousemove', (e) => {
+    if (document.documentElement.dataset.motion !== 'full') return;
     const stage = document.getElementById('hero3d');
     if (!stage) return;
     const x = (e.clientX / window.innerWidth - 0.5) * 14;

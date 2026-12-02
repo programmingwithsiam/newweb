@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-cinematic-background>
 
 <head>
   <meta charset="utf-8">
@@ -5525,9 +5525,16 @@
   </style>
   <link rel="stylesheet" href="assets/css/course-enrollment.css?v=20261008-enrollment-flow-15">
   <link rel="stylesheet" href="assets/css/course-page-design.css?v=20261008-reference-layout-1">
+  <link rel="stylesheet" href="/assets/css/scroll-and-ui.css?v=20261127-fullsite-background-1">
+  <link rel="stylesheet" href="/assets/css/cinematic-background.css?v=20261203-background-polish-1">
 </head>
 
-<body class="course-learning-page">
+<body class="course-learning-page" data-cinematic-background>
+  <div class="cinematic-background-layer" aria-hidden="true">
+    <div class="cinematic-fallback"></div>
+    <canvas id="cinematic-background" class="cinematic-background" hidden></canvas>
+  </div>
+  <div class="cinematic-content-layer">
   <header id="mobileCourseTopbar" class="mobile-course-topbar">
     <span class="mobile-course-menu-label">COURSE</span>
     <button id="mobileCourseMenuButton" type="button" aria-label="Open course playlist"
@@ -6132,6 +6139,8 @@
     })();
   </script>
   <script type="module" src="assets/js/course-learning.js?v=20261120-free-enrollment-request-1"></script>
+  <script type="module" src="/assets/js/cinematic-background.js?v=20261203-background-polish-1"></script>
+  </div>
 </body>
 
 </html>

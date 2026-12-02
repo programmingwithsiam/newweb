@@ -50,7 +50,9 @@ app.set('trust proxy', 1);
 app.use(helmet());
 app.use(cors({
     origin(origin, callback) {
-        if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+        const isLocalDevelopmentOrigin = process.env.NODE_ENV !== 'production' &&
+            /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(origin || '');
+        if (!origin || allowedOrigins.has(origin) || isLocalDevelopmentOrigin) return callback(null, true);
         return callback(new Error('Origin not allowed by CORS.'));
     },
     methods: ['GET', 'POST', 'OPTIONS'],

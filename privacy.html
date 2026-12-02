@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-cinematic-background>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -33,8 +33,15 @@
   </script>
   <link rel="stylesheet" href="/assets/css/style.css?v=20261003-featured-projects-1" />
   <link rel="stylesheet" href="/assets/css/policy.css?v=20261111-1" />
+  <link rel="stylesheet" href="/assets/css/scroll-and-ui.css?v=20261127-fullsite-background-1">
+  <link rel="stylesheet" href="/assets/css/cinematic-background.css?v=20261203-background-polish-1">
 </head>
-<body>
+<body data-cinematic-background>
+  <div class="cinematic-background-layer" aria-hidden="true">
+    <div class="cinematic-fallback"></div>
+    <canvas id="cinematic-background" class="cinematic-background" hidden></canvas>
+  </div>
+  <div class="cinematic-content-layer">
   <main class="policy-shell">
     <nav class="policy-nav" aria-label="Policy navigation">
       <a class="policy-brand" href="/">CODEWITH<span>SIAM</span></a>
@@ -89,5 +96,7 @@
       <span><a href="/terms">Terms of Service</a> · <a href="/">Back to site</a></span>
     </footer>
   </main>
+  <script type="module" src="/assets/js/cinematic-background.js?v=20261203-background-polish-1"></script>
+  </div>
 </body>
 </html>

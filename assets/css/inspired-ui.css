@@ -15,9 +15,10 @@
 html { scroll-behavior: smooth; scroll-padding-top: 84px; }
 body { overscroll-behavior-y: none; }
 .section, .hero { scroll-margin-top: 84px; }
-body { background: var(--inspired-bg); color: var(--inspired-text); font-family: var(--inspired-body); font-size: 18px; line-height: 1.33; }
-body::before, body::after, .bg-grain, #particles { display: none; }
-#header { position: sticky; top: 0; z-index: 101; min-height: 76px; padding: 12px max(20px, calc((100vw - 1170px) / 2)); border-bottom: 1px solid var(--inspired-line); background: rgba(28, 28, 28, .96); }
+html { background: #08090b; }
+body { background: transparent; color: var(--inspired-text); font-family: var(--inspired-body); font-size: 18px; line-height: 1.33; }
+body::before, body::after, .bg-grain { display: none; }
+#header { position: sticky; top: 0; z-index: 101; min-height: 76px; padding: 12px max(20px, calc((100vw - 1170px) / 2)); border-bottom: 1px solid var(--inspired-line); background: rgba(12, 13, 16, .78); backdrop-filter: blur(14px); }
 .logo { color: var(--inspired-text); font-size: 1.125rem; font-weight: 700; letter-spacing: 1px; }
 .accent, .logo .accent { color: var(--inspired-lime); }
 #nav { gap: 4px; }
@@ -314,7 +315,7 @@ body::before, body::after, .bg-grain, #particles { display: none; }
 @media (prefers-reduced-motion: reduce) { .project-card, .project-header::before { animation: none !important; transition: none !important; } }
 @media (max-width: 900px) { .projects-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .project-showcase-bar { align-items: flex-start; flex-direction: column; gap: 9px; } .project-showcase-label { flex-wrap: wrap; } .projects-grid { grid-template-columns: 1fr; gap: 13px; } .project-header { min-height: 100px; height: 100px; } }
-#course { background: var(--inspired-bg); }
+#course { background: transparent; }
 #course > .container { width: min(100%, 1170px); max-width: 1170px; }
 .course-intro, .course-catalog-toolbar, .course-hero-card, .course-overview-card, .course-curriculum-card { border-color: var(--inspired-line); }
 .course-hero-card, .course-overview-card, .course-curriculum-card { background: var(--inspired-surface); box-shadow: none; }
@@ -385,7 +386,7 @@ body::before, body::after, .bg-grain, #particles { display: none; }
 .lms-course-view { color: #090b12; font-size: .75rem; }
 input, select, textarea { border: 1px solid var(--inspired-primary); border-radius: 6px 0 0 6px; padding: 5px 10px 5px 18px; color: var(--inspired-text); background: var(--inspired-bg); }
 input::placeholder, textarea::placeholder { color: var(--inspired-muted); }
-footer { border-top: 1px solid var(--inspired-line); background: var(--inspired-bg); }
+footer { border-top: 1px solid var(--inspired-line); background: transparent; }
 @media (max-width: 767px) {
   #header { padding: 12px 16px; }
   .hero { min-height: auto; padding: 52px 20px 48px; }
@@ -405,4 +406,90 @@ footer { border-top: 1px solid var(--inspired-line); background: var(--inspired-
   #course .lms-course-meta-row { flex-wrap: wrap; }
   #course .course-catalog-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
   #course .course-catalog-tab { min-width: 0; padding-inline: 8px; font-size: .6875rem; white-space: normal; }
+}
+@media (max-width: 860px) {
+  html { overflow-x: clip; }
+}
+
+/* Shared glass surfaces for non-course portfolio cards. */
+.stat-item,
+.skill-category,
+.edu-badge,
+.box,
+.project-card,
+.hero-photo,
+.technology-stack,
+.technology-card,
+.project-showcase-bar,
+.contact-item,
+.social-card {
+  border-color: rgba(226, 232, 240, .12);
+  background-color: rgba(17, 19, 23, .72);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .2), inset 0 1px 0 rgba(255, 255, 255, .035);
+  transition: border-color .2s ease, background-color .2s ease, box-shadow .2s ease;
+}
+
+.stat-item,
+.edu-badge,
+.hero-photo,
+.technology-card {
+  backdrop-filter: blur(12px) saturate(115%);
+  -webkit-backdrop-filter: blur(12px) saturate(115%);
+}
+
+.hero-photo {
+  border-radius: 12px;
+  background-image: none;
+}
+
+.technology-card {
+  background-color: rgba(12, 14, 18, .56);
+}
+
+.technology-stack {
+  background-image: none;
+}
+
+.project-showcase-bar {
+  background-image: linear-gradient(110deg, rgba(230, 255, 50, .045), rgba(17, 19, 23, .56) 44%);
+}
+
+.project-card {
+  background-image: linear-gradient(155deg, rgba(28, 30, 35, .9), rgba(17, 19, 23, .86) 70%);
+  transition: transform .32s cubic-bezier(.2, .75, .25, 1), border-color .22s ease, box-shadow .22s ease, background-color .22s ease;
+}
+
+.project-card:hover {
+  border-color: rgba(230, 255, 50, .3);
+  box-shadow: 0 18px 38px rgba(0, 0, 0, .3), 0 0 20px rgba(230, 255, 50, .055);
+}
+
+.stat-item:hover,
+.skill-category:hover,
+.edu-badge:hover,
+.box:hover,
+.hero-photo:hover,
+.technology-card:hover,
+.contact-item:hover,
+.social-card:hover {
+  border-color: rgba(230, 255, 50, .24);
+  background-color: rgba(23, 26, 30, .82);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .26), inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+
+.technology-card:hover {
+  background-color: rgba(24, 27, 31, .76);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stat-item,
+  .skill-category,
+  .edu-badge,
+  .box,
+  .hero-photo,
+  .technology-card,
+  .contact-item,
+  .social-card {
+    transition: none;
+  }
 }

@@ -12,29 +12,71 @@
    ========================================================= */
 
 // Import all modules
-import { initParticles, initHeader, initTypedText, initRevealOnScroll, initTiltCards, initMobileMenu, initSkillBars, initHero3dParallax, activateSection } from './ui-effects.js?v=20261007-project-details-4';
+import { initHeader, initTypedText, initRevealOnScroll, initTiltCards, initMobileMenu, initSkillBars, initHero3dParallax, activateSection } from './ui-effects.js?v=20261007-project-details-4';
 import { initStatCounters } from './animations.js';
 import { initCourseDeck, initLiveNotification, initLiveHub, setCurrentSignedInUid, loadCourses, syncCourseRoute, getCurrentCourse, getCourseProgress, getCourseRoute, pushCourseRoute, getCourseStateLabel, getCourseCardMeta, renderPublicCoursePreview, renderPublishedCourseCatalog, renderLanguageExplorer, bindCourseFilters, renderUpcomingCourses, updateHeroMetrics, updateProgressBar } from './page-renderers.js?v=20261111-remove-python-bangla-1';
 import { getLessonVideoSource } from './courses-db.js?v=20261111-remove-python-bangla-1';
+import { initMotionPreferences, getMotionMode } from './motion-preferences.js';
 
 /* =========================================================
    MAIN SITE EFFECTS ORCHESTRATOR
    ========================================================= */
 let siteEffectsInitialized = false;
 let chatToggleInitialized = false;
+let cinematicCleanup = null;
+let cinematicSceneModule = null;
+let cinematicSceneImport = null;
+let cinematicRequestId = 0;
+
+function setCinematicBackground(mode) {
+  const requestId = ++cinematicRequestId;
+  cinematicCleanup?.();
+  cinematicCleanup = null;
+  if (mode === 'off') return;
+
+  if (cinematicSceneModule) {
+    cinematicCleanup = cinematicSceneModule.initCinematicBackground(mode);
+    return;
+  }
+
+  if (!cinematicSceneImport) {
+    cinematicSceneImport = import('./cinematic-scene.bundle.js?v=20261203-background-polish-1')
+      .then(module => {
+        cinematicSceneModule = module;
+        return module;
+      })
+      .catch(error => {
+        cinematicSceneImport = null;
+        console.error('Could not load the cinematic background module.', error);
+        return null;
+      });
+  }
+
+  cinematicSceneImport.then(module => {
+    if (module && requestId === cinematicRequestId) {
+      cinematicCleanup = module.initCinematicBackground(mode);
+    }
+  });
+}
+
 function initSiteEffects() {
   if (siteEffectsInitialized) return;
   siteEffectsInitialized = true;
 
+  initMotionPreferences();
+  const motionMode = getMotionMode();
+
   // Initialize all UI effects
-  initParticles();
+  setCinematicBackground(motionMode);
   initHeader();
   initTypedText();
-  initRevealOnScroll();
+  if (motionMode !== 'off') initRevealOnScroll();
   initStatCounters();
   initSkillBars();
-  initTiltCards();
-  initHero3dParallax();
+  if (motionMode === 'full') {
+    initTiltCards();
+    initHero3dParallax();
+  }
   initMobileMenu();
 
   // Initialize page-specific features
@@ -42,6 +84,27 @@ function initSiteEffects() {
   initLiveNotification();
   initLiveHub();
   initChatToggle();
+
+  window.addEventListener('motion-mode-change', (event) => {
+    const mode = event.detail?.mode;
+    setCinematicBackground(mode);
+
+    if (mode === 'full') {
+      initTiltCards();
+      initHero3dParallax();
+    } else {
+      document.querySelectorAll('.tilt-card').forEach((card) => {
+        card.classList.remove('is-tilting');
+        card.style.transform = '';
+      });
+    }
+
+    if (mode === 'off' || mode === 'reduced') {
+      document.querySelectorAll('.reveal').forEach(element => element.classList.add('in'));
+    } else {
+      initRevealOnScroll();
+    }
+  });
 }
 
 /* Live hub rendering moved to page-renderers.js */

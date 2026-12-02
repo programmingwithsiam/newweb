@@ -52,6 +52,17 @@ test('local Community social APIs are routed and reject unauthenticated actions'
     server.close((error) => error ? reject(error) : resolve());
   }));
   const { port } = server.address();
+  const origin = 'http://localhost:8000';
+  const preflight = await fetch(`http://127.0.0.1:${port}/api/toggle-reaction`, {
+    method: 'OPTIONS',
+    headers: {
+      Origin: origin,
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'authorization,content-type,x-firebase-appcheck',
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), origin);
 
   for (const path of [
     '/api/toggle-reaction',
@@ -62,12 +73,13 @@ test('local Community social APIs are routed and reject unauthenticated actions'
     const response = await fetch(`http://127.0.0.1:${port}${path}`, {
       method: 'POST',
       headers: {
-        Origin: 'http://localhost:5173',
+        Origin: origin,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({}),
     });
     assert.equal(response.status, 401, `${path} must require authentication`);
+    assert.equal(response.headers.get('access-control-allow-origin'), origin);
     assert.deepEqual(await response.json(), { error: 'Sign-in is required.' });
   }
 });
@@ -96,7 +108,7 @@ test('legacy OTP authentication endpoints are no longer mounted', async (t) => {
   }
 });
 
-test('signed upload endpoint keeps the dynamic-folder public ID unchanged', async () => {
+test('signed upload endpoint accepts 100 MB Community videos', async () => {
   const media = require('../server/community-media.cjs');
   const original = {
     authenticate: media.authenticate,
@@ -156,6 +168,19 @@ test('signed upload endpoint keeps the dynamic-folder public ID unchanged', asyn
     assert.ok(body.publicId.startsWith(`${body.assetFolder}/`));
     assert.equal('publicIdPrefix' in body, false);
     assert.equal('public_id_prefix' in signedParams, false);
+
+    await handler({
+      method: 'POST',
+      headers: {
+        origin: 'http://localhost:5173',
+        'content-type': 'application/json',
+      },
+      body: { kind: 'video', mimeType: 'video/mp4', size: 100 * 1024 * 1024 },
+    }, response);
+    const videoBody = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(videoBody.maxBytes, 100 * 1024 * 1024);
+    assert.equal(videoBody.resourceType, 'video');
   } finally {
     media.authenticate = original.authenticate;
     media.cloudinaryConfig = original.cloudinaryConfig;
@@ -164,7 +189,7 @@ test('signed upload endpoint keeps the dynamic-folder public ID unchanged', asyn
   }
 });
 
-test('verification deletes uploaded media that fails server-side size validation', async () => {
+test('verification allows ten-minute videos below 100 MB and deletes oversized media', async () => {
   const media = require('../server/community-media.cjs');
   const original = {
     authenticate: media.authenticate,
@@ -172,17 +197,18 @@ test('verification deletes uploaded media that fails server-side size validation
     destroyCloudinaryResource: media.destroyCloudinaryResource,
   };
   let destroyed;
+  let resource = {
+    asset_folder: 'users/local-smoke-test/video',
+    bytes: 80 * 1024 * 1024,
+    format: 'mp4',
+    duration: 600,
+    secure_url: 'https://res.cloudinary.com/test/video/upload/example.mp4',
+  };
   media.authenticate = async () => ({
     uid: 'local-smoke-test',
     db: { doc: () => ({ set: async () => {} }) },
   });
-  media.cloudinaryResource = async () => ({
-    asset_folder: 'users/local-smoke-test/video',
-    bytes: 50 * 1024 * 1024 + 1,
-    format: 'mp4',
-    duration: 1,
-    secure_url: 'https://res.cloudinary.com/test/video/upload/example.mp4',
-  });
+  media.cloudinaryResource = async () => resource;
   media.destroyCloudinaryResource = async (...args) => {
     destroyed = args;
   };
@@ -190,7 +216,7 @@ test('verification deletes uploaded media that fails server-side size validation
   const handlerPath = require.resolve('../server/handlers/verify-media.cjs');
   delete require.cache[handlerPath];
   const handler = require(handlerPath);
-  const response = {
+  const createResponse = () => ({
     statusCode: 0,
     headers: new Map(),
     body: '',
@@ -205,10 +231,10 @@ test('verification deletes uploaded media that fails server-side size validation
     end(body) {
       this.body = body;
     },
-  };
+  });
 
   try {
-    await handler({
+    const request = {
       method: 'POST',
       headers: {
         origin: 'http://localhost:5173',
@@ -219,9 +245,15 @@ test('verification deletes uploaded media that fails server-side size validation
         resourceType: 'video',
         kind: 'video',
       },
-    }, response);
+    };
+    const acceptedResponse = createResponse();
+    await handler(request, acceptedResponse);
+    assert.equal(acceptedResponse.statusCode, 200);
 
-    assert.equal(response.statusCode, 400);
+    resource = { ...resource, bytes: 100 * 1024 * 1024 + 1 };
+    const rejectedResponse = createResponse();
+    await handler(request, rejectedResponse);
+    assert.equal(rejectedResponse.statusCode, 400);
     assert.deepEqual(destroyed, ['users/local-smoke-test/video/example', 'video']);
   } finally {
     media.authenticate = original.authenticate;

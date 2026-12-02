@@ -7,7 +7,7 @@ const { getAuth } = require('firebase-admin/auth');
 const { FieldValue, getFirestore } = require('firebase-admin/firestore');
 
 const IMAGE_LIMIT = 5 * 1024 * 1024;
-const VIDEO_LIMIT = 50 * 1024 * 1024;
+const VIDEO_LIMIT = 100 * 1024 * 1024;
 const REEL_LIMIT = 60 * 1024 * 1024;
 const SOCIAL_ACTION_INTERVAL_MS = 300;
 const PRODUCTION_ORIGIN = 'https://codewithsiam.vercel.app';

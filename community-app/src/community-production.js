@@ -1009,7 +1009,7 @@ async function createPost() {
       throw new Error('Please wait a few seconds before sharing another post.');
     }
     if (selectedFile) {
-      const maxBytes = selectedFile.type.startsWith('image/') ? 5 * 1024 * 1024 : 50 * 1024 * 1024;
+      const maxBytes = selectedFile.type.startsWith('image/') ? 5 * 1024 * 1024 : 100 * 1024 * 1024;
       const supportedTypes = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'];
       if (!supportedTypes.includes(selectedFile.type) || selectedFile.size > maxBytes) {
         throw new Error('Choose a supported image or video file within the size limit.');
