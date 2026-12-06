@@ -851,3 +851,197 @@ footer { border-top: 1px solid var(--inspired-line); background: transparent; }
     transform: none;
   }
 }
+
+.contact-grid {
+  gap: clamp(22px, 3vw, 36px);
+}
+
+.contact-info {
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.contact-column-heading {
+  margin-bottom: 4px;
+}
+
+.contact-column-heading p {
+  margin: 0 0 6px;
+  color: var(--inspired-lime);
+  font: 700 .66rem/1.3 "JetBrains Mono", monospace;
+  letter-spacing: .14em;
+}
+
+.contact-column-heading h3 {
+  color: var(--text);
+  font-size: 1.08rem;
+  font-weight: 650;
+  letter-spacing: -.025em;
+  line-height: 1.3;
+}
+
+.contact-item {
+  min-height: 82px;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid rgba(226, 232, 240, .11);
+  border-radius: 17px;
+  background-color: rgba(17, 19, 23, .72);
+  background-image: linear-gradient(145deg, rgba(34, 36, 41, .82), rgba(17, 19, 23, .88));
+  box-shadow: 0 12px 26px rgba(0, 0, 0, .18), inset 0 1px 0 rgba(255, 255, 255, .035);
+  transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease, background-color .22s ease;
+}
+
+.contact-item:last-child {
+  border-bottom: 1px solid rgba(226, 232, 240, .11);
+}
+
+.contact-item:hover {
+  transform: translateY(-2px);
+  border-color: rgba(230, 255, 50, .32);
+  background-color: rgba(23, 26, 30, .88);
+  box-shadow: 0 17px 32px rgba(0, 0, 0, .26), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+
+.contact-link,
+.social-card {
+  color: var(--text);
+}
+
+.contact-link:focus-visible,
+.social-card:focus-visible {
+  outline: 2px solid rgba(230, 255, 50, .82);
+  outline-offset: 3px;
+}
+
+.contact-item strong {
+  margin-bottom: 5px;
+  font-size: .9rem;
+  font-weight: 650;
+}
+
+.contact-item p {
+  font-size: .81rem;
+}
+
+.c-icon {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  border: 1px solid rgba(230, 255, 50, .15);
+  border-radius: 14px;
+  background: rgba(230, 255, 50, .08);
+  color: var(--inspired-lime);
+}
+
+.contact-whatsapp .c-icon {
+  border-color: rgba(37, 211, 102, .2);
+  background: rgba(37, 211, 102, .09);
+}
+
+.contact-whatsapp:hover {
+  padding-left: 18px;
+}
+
+.social-links {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.social-links .contact-column-heading {
+  grid-column: 1 / -1;
+}
+
+.social-card {
+  min-height: 68px;
+  gap: 11px;
+  padding: 13px 15px;
+  border: 1px solid rgba(226, 232, 240, .11);
+  border-radius: 16px;
+  background-image: linear-gradient(145deg, rgba(34, 36, 41, .82), rgba(17, 19, 23, .88));
+  box-shadow: 0 12px 26px rgba(0, 0, 0, .18), inset 0 1px 0 rgba(255, 255, 255, .035);
+  font-size: .82rem;
+  font-weight: 600;
+  transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease, color .22s ease;
+}
+
+.social-card::after {
+  margin-left: auto;
+  color: rgba(211, 216, 232, .48);
+  content: "↗";
+  font-size: .9rem;
+  transition: color .22s ease, transform .22s ease;
+}
+
+.social-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(230, 255, 50, .32);
+  box-shadow: 0 17px 32px rgba(0, 0, 0, .26), inset 0 1px 0 rgba(255, 255, 255, .06);
+  color: var(--text);
+}
+
+.social-card:hover::after {
+  color: var(--inspired-lime);
+  transform: translate(2px, -2px);
+}
+
+.s-icon {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border: 1px solid rgba(255, 255, 255, .07);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .055);
+}
+
+@media (max-width: 860px) {
+  .contact-grid {
+    gap: 24px;
+  }
+}
+
+@media (max-width: 480px) {
+  .social-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .social-card {
+    min-height: 64px;
+    gap: 8px;
+    padding: 11px 10px;
+    font-size: .76rem;
+  }
+
+  .s-icon {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+  }
+}
+
+@media (max-width: 360px) {
+  .social-links {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .contact-item,
+  .social-card,
+  .social-card::after {
+    transition: none;
+  }
+
+  .contact-item:hover,
+  .social-card:hover {
+    transform: none;
+  }
+
+  .social-card:hover::after {
+    transform: none;
+  }
+}
