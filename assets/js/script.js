@@ -12,11 +12,11 @@
    ========================================================= */
 
 // Import all modules
-import { initHeader, initTypedText, initRevealOnScroll, initTiltCards, initMobileMenu, initSkillBars, initHero3dParallax, activateSection } from './ui-effects.js?v=20261007-project-details-4';
+import { initHeader, initTypedText, initRevealOnScroll, initTiltCards, initMobileMenu, initSkillBars, initHero3dParallax, activateSection } from './ui-effects.js?v=20261206-single-page-scroll-1';
 import { initStatCounters } from './animations.js';
 import { initCourseDeck, initLiveNotification, initLiveHub, setCurrentSignedInUid, loadCourses, syncCourseRoute, getCurrentCourse, getCourseProgress, getCourseRoute, pushCourseRoute, getCourseStateLabel, getCourseCardMeta, renderPublicCoursePreview, renderPublishedCourseCatalog, renderLanguageExplorer, bindCourseFilters, renderUpcomingCourses, updateHeroMetrics, updateProgressBar } from './page-renderers.js?v=20261111-remove-python-bangla-1';
 import { getLessonVideoSource } from './courses-db.js?v=20261111-remove-python-bangla-1';
-import { initMotionPreferences, getMotionMode } from './motion-preferences.js';
+import { initMotionPreferences, getMotionMode } from './motion-preferences.js?v=20261206-full-motion-default-1';
 
 /* =========================================================
    MAIN SITE EFFECTS ORCHESTRATOR
@@ -1374,17 +1374,13 @@ if (document.readyState === 'loading') {
 /* Animation effects moved to ui-effects.js and animations.js */
 
 /* =========================================================
-   AI CHATBOT — real Claude API + voice in/out
+   AI CHATBOT — Gemini API + browser voice input/output
    ========================================================= */
-
-// Where the secure backend lives. Works automatically once deployed
-// on Vercel (see api/chat.js — Vercel auto-detects files in /api).
-// On localhost without `vercel dev` running, calls fail gracefully
-// and the chatbot falls back to built-in replies below.
 const CHAT_API_ENDPOINT = '/api/chat';
+const CHAT_ERROR_MESSAGE = "I'm a bit busy right now, please try again in a minute or use the Contact section.";
 
-let chatHistory = [];      // [{role:'user'|'assistant', content:'...'}]
-let voiceOutputOn = true;  // bot speaks replies by default
+let chatHistory = [];
+let voiceOutputOn = true;
 let recognizing = false;
 let speechRecognizer = null;
 let chatBotInitialized = false;
@@ -1393,20 +1389,22 @@ let chatRequestInFlight = false;
 function initChatbot() {
   if (chatBotInitialized) return;
   chatBotInitialized = true;
-  const input = document.getElementById('input');
-  input?.addEventListener('keydown', e => { if (e.key === 'Enter') sendMessage(); });
-  document.getElementById('sendBtn')?.addEventListener('click', sendMessage);
-  document.querySelectorAll('[data-question]').forEach(button => button.addEventListener('click', () => quickAsk(button.dataset.question || '')));
+  document.getElementById('cws-chat-form')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    sendMessage();
+  });
+  document.querySelectorAll('#cws-chat-panel [data-question]').forEach((button) => {
+    button.addEventListener('click', () => quickAsk(button.dataset.question || ''));
+  });
 
   initVoiceToggle();
   initMic();
 }
 
-/* ---------- Chat toggle (floating button) ---------- */
 function initChatToggle() {
   if (chatToggleInitialized) return;
-  const toggle = document.getElementById('chatToggleBtn');
-  const chat = document.getElementById('chatbot') || document.querySelector('.chatbox');
+  const toggle = document.getElementById('cws-chat-toggle');
+  const chat = document.getElementById('cws-chat-panel');
   if (!toggle || !chat) return;
   if (toggle.dataset.chatBound === 'true') {
     chatToggleInitialized = true;
@@ -1414,28 +1412,49 @@ function initChatToggle() {
   }
   toggle.dataset.chatBound = 'true';
 
+  function positionChatPanel(open) {
+    chat.style.removeProperty('left');
+    chat.style.removeProperty('right');
+    chat.style.removeProperty('top');
+    chat.style.removeProperty('bottom');
+    chat.style.removeProperty('height');
+    chat.style.removeProperty('max-height');
+    chat.style.removeProperty('min-height');
+
+    if (!open || window.innerWidth <= 600) return;
+    const navbarBottom = document.getElementById('header')?.getBoundingClientRect().bottom || 0;
+    const panelHeight = chat.getBoundingClientRect().height;
+    const top = Math.max(navbarBottom + 16, (window.innerHeight - panelHeight) / 2);
+    chat.style.top = `${Math.round(top)}px`;
+    chat.style.bottom = 'auto';
+  }
+
   function setOpen(open) {
-    chat.classList.toggle('active', open);
-    toggle.classList.toggle('open', open);
+    chat.classList.toggle('cws-open', open);
+    toggle.classList.toggle('cws-hidden', open);
     toggle.setAttribute('aria-expanded', String(open));
     chat.setAttribute('aria-hidden', String(!open));
     if (open) {
-      // ensure chatbot subsystems are ready
-      try { initChatbot(); } catch (e) { }
-      setTimeout(() => document.getElementById('input')?.focus(), 180);
+      positionChatPanel(true);
+      initChatbot();
+      setTimeout(() => document.getElementById('cws-chat-message')?.focus(), 180);
     } else {
+      positionChatPanel(false);
       toggle.focus();
     }
   }
 
+  window.addEventListener('resize', () => {
+    if (chat.classList.contains('cws-open')) positionChatPanel(true);
+  });
+  document.getElementById('cws-close-btn')?.addEventListener('click', () => setOpen(false));
   toggle.onclick = () => {
-    const isOpen = chat.classList.contains('active');
+    const isOpen = chat.classList.contains('cws-open');
     setOpen(!isOpen);
   };
 
-  // Close chat with Escape
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && chat.classList.contains('active')) {
+    if (e.key === 'Escape' && chat.classList.contains('cws-open')) {
       setOpen(false);
     }
   });
@@ -1443,132 +1462,104 @@ function initChatToggle() {
   chatToggleInitialized = true;
 }
 
-/* ---------- local fallback replies (used only if the API call fails) ---------- */
-const fallbackReplies = [
-  { keys: ['project', 'built', 'made'], reply: "I've built 10 Python/AI projects — an Image Classifier (92% CNN), Sentiment Analyzer (BERT), Data Dashboard, House Price Predictor, Text Generator (LSTM), Digit Recognizer (99.1%), AI Chatbot, Fake News Detector, Stock Price Predictor, and a Face Recognition Attendance system! Check the Projects section above 👆" },
-  { keys: ['python skill', 'best skill', 'skill'], reply: "Python is my strongest language, and I work regularly with NumPy/Pandas, scikit-learn, and TensorFlow/Keras. Check the Skills section for the full breakdown 📊" },
-  { keys: ['python', 'learn python', 'programming'], reply: "Python is my main language. I use it for automation, data analysis, machine learning, APIs, and practical projects with NumPy, Pandas, scikit-learn, and TensorFlow." },
-  { keys: ['cnn', 'convolutional'], reply: "My CNN model is an image classifier trained on CIFAR-10, hitting 92% accuracy, with real-time webcam inference via OpenCV 🖼️" },
-  { keys: ['course', 'free python', 'tutorial', 'learn'], reply: "Yes! CodeWithSiam has a free Python course from beginner to advanced topics, with practical video lessons and projects. Open the Free Course section to start learning." },
-  { keys: ['data science', 'pandas', 'numpy', 'machine learning', 'ai', 'artificial intelligence'], reply: "Siam works with Python, NumPy, Pandas, scikit-learn, TensorFlow/Keras, and practical machine-learning workflows such as data preparation, training, evaluation, and deployment." },
-  { keys: ['contact', 'email', 'reach', 'hire'], reply: "You can reach me via WhatsApp (fastest!), email, or any of my social links in the Contact section below 👇" },
-  { keys: ['github', 'youtube', 'facebook', 'social'], reply: "You can find CodeWithSiam on GitHub, YouTube, Facebook, Instagram, and WhatsApp through the Contact section of this website." },
-  { keys: ['college', 'school', 'study', 'education'], reply: "I'm currently a Class 11 Science student at Narsingdi Government College, Bangladesh — studying alongside my AI/ML work! 🎓" },
-  { keys: ['where', 'bangladesh', 'location', 'from'], reply: "Siam is from Bangladesh and studies at Narsingdi Government College while building Python, data science, and AI projects." },
-  { keys: ['who are you', 'your name', 'about you'], reply: "I am the CodeWithSiam AI assistant. I can answer questions about Siam, his projects, Python, AI/ML, data science, and his courses." },
-  { keys: ['hi', 'hello', 'hey'], reply: "Hey there! 👋 Ask me about my Python projects, ML skills, or the free Python course!" },
-];
-function fallbackResponse(msg) {
-  const lower = msg.toLowerCase();
-  for (const r of fallbackReplies) {
-    if (r.keys.some(k => lower.includes(k))) return r.reply;
-  }
-  return "I couldn't reach the AI backend just now, so here's a quick answer: for specifics, the fastest way is to message Siam directly on WhatsApp 🙂";
-}
-
-/* ---------- message bubble rendering ---------- */
 function appendMessage(text, isUser) {
-  const chat = document.getElementById('chat');
+  const chat = document.getElementById('cws-chat-messages');
   if (!chat) return null;
   const wrap = document.createElement('div');
-  wrap.className = 'msg ' + (isUser ? 'user-msg' : 'bot-msg');
-  wrap.innerHTML = `<span class="avatar">${isUser ? '🧑' : '🤖'}</span><div class="bubble"></div>`;
-  wrap.querySelector('.bubble').textContent = text;
+  wrap.className = `cws-message ${isUser ? 'cws-message-user' : 'cws-message-assistant'}`;
+  const bubble = document.createElement('p');
+  bubble.className = 'cws-bubble';
+  bubble.textContent = text;
+  wrap.appendChild(bubble);
   chat.appendChild(wrap);
   chat.scrollTop = chat.scrollHeight;
   return wrap;
 }
 
 function appendTypingIndicator() {
-  const chat = document.getElementById('chat');
+  const chat = document.getElementById('cws-chat-messages');
   if (!chat) return null;
   const wrap = document.createElement('div');
-  wrap.className = 'msg bot-msg';
-  wrap.innerHTML = `<span class="avatar">🤖</span><div class="bubble typing"><span></span><span></span><span></span></div>`;
+  wrap.className = 'cws-message cws-message-assistant';
+  const dots = document.createElement('div');
+  dots.className = 'cws-bubble cws-typing-dots';
+  dots.setAttribute('aria-label', 'Assistant is typing');
+  dots.innerHTML = '<span></span><span></span><span></span>';
+  wrap.appendChild(dots);
   chat.appendChild(wrap);
   chat.scrollTop = chat.scrollHeight;
   return wrap;
 }
 
-/* ---------- core send flow: call backend, fall back locally on failure ---------- */
 async function getBotReply(userMsg) {
-  const normalized = String(userMsg || '').trim().toLowerCase();
-  if (normalized && botAnswerCache.has(normalized)) {
-    return botAnswerCache.get(normalized);
-  }
-
   chatHistory.push({ role: 'user', content: userMsg });
+  chatHistory = chatHistory.slice(-8);
 
   try {
     const res = await fetch(CHAT_API_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ messages: chatHistory }),
+      cache: 'no-store',
     });
-    if (!res.ok) throw new Error('backend not available');
+    if (!res.ok) throw new Error('Chat request failed.');
     const data = await res.json();
-    if (!data.reply) throw new Error('empty reply');
-    chatHistory.push({ role: 'assistant', content: data.reply });
-    if (normalized) botAnswerCache.set(normalized, data.reply);
-    return data.reply;
-  } catch (err) {
-    // Backend not deployed yet, or call failed — use local fallback so the
-    // chatbox still feels alive during development / before Netlify setup.
-    const fallback = fallbackResponse(userMsg);
-    chatHistory.push({ role: 'assistant', content: fallback });
-    if (normalized) botAnswerCache.set(normalized, fallback);
-    return fallback;
+    if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('Chat reply is empty.');
+    const reply = data.reply.trim();
+    chatHistory.push({ role: 'assistant', content: reply });
+    chatHistory = chatHistory.slice(-8);
+    return reply;
+  } catch {
+    chatHistory.pop();
+    throw new Error('Chat service unavailable.');
   }
 }
 
-async function sendMessage() {
-  const input = document.getElementById('input');
-  const sendBtn = document.getElementById('sendBtn');
-  const msg = input?.value.trim();
+async function submitChatMessage(message) {
+  const msg = String(message || '').trim();
   if (!msg || chatRequestInFlight) return;
+  const sendBtn = document.getElementById('cws-send-btn');
   chatRequestInFlight = true;
   if (sendBtn) sendBtn.disabled = true;
   appendMessage(msg, true);
-  input.value = '';
-
+  const typingEl = appendTypingIndicator();
   try {
-    const typingEl = appendTypingIndicator();
     const reply = await getBotReply(msg);
     typingEl?.remove();
     appendMessage(reply, false);
     speak(reply);
+  } catch {
+    typingEl?.remove();
+    appendMessage(CHAT_ERROR_MESSAGE, false);
   } finally {
     chatRequestInFlight = false;
     if (sendBtn) sendBtn.disabled = false;
   }
 }
 
+function sendMessage() {
+  const input = document.getElementById('cws-chat-message');
+  const msg = input?.value.trim();
+  if (!msg || chatRequestInFlight) return;
+  input.value = '';
+  submitChatMessage(msg);
+}
+
 async function quickAsk(text) {
-  if (chatRequestInFlight) return;
-  chatRequestInFlight = true;
-  appendMessage(text, true);
-  const typingEl = appendTypingIndicator();
-  try {
-    const reply = await getBotReply(text);
-    typingEl?.remove();
-    appendMessage(reply, false);
-    speak(reply);
-  } finally {
-    chatRequestInFlight = false;
-  }
+  await submitChatMessage(text);
 }
 
 /* =========================================================
    VOICE OUTPUT (text-to-speech) — browser built-in, free
    ========================================================= */
 function initVoiceToggle() {
-  const btn = document.getElementById('voiceToggle');
+  const btn = document.getElementById('cws-voice-toggle');
   if (!btn) return;
   btn.addEventListener('click', () => {
     voiceOutputOn = !voiceOutputOn;
-    btn.textContent = voiceOutputOn ? '🔊' : '🔇';
-    btn.classList.toggle('muted', !voiceOutputOn);
+    btn.classList.toggle('cws-voice-muted', !voiceOutputOn);
     btn.setAttribute('aria-pressed', String(voiceOutputOn));
+    btn.setAttribute('aria-label', voiceOutputOn ? 'Mute voice replies' : 'Enable voice replies');
     if (!voiceOutputOn) window.speechSynthesis?.cancel();
   });
 }
@@ -1580,7 +1571,7 @@ function speak(text) {
   const utter = new SpeechSynthesisUtterance(text);
   utter.rate = 1.0;
   utter.pitch = 1.0;
-  utter.lang = 'en-US';
+  utter.lang = /[\u0980-\u09FF]/.test(text) ? 'bn-BD' : 'en-US';
   window.speechSynthesis.speak(utter);
 }
 
@@ -1588,13 +1579,13 @@ function speak(text) {
    VOICE INPUT (speech-to-text) — browser built-in, free
    ========================================================= */
 function initMic() {
-  const micBtn = document.getElementById('micBtn');
-  const status = document.getElementById('micStatus');
-  if (!micBtn) return;
+  const micBtn = document.getElementById('cws-mic-btn');
+  const status = document.getElementById('cws-mic-status');
+  if (!micBtn || !status) return;
 
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
-    micBtn.classList.add('unsupported');
+    micBtn.classList.add('cws-unsupported');
     micBtn.title = 'Voice input is not supported in this browser';
     return;
   }
@@ -1606,27 +1597,28 @@ function initMic() {
 
   speechRecognizer.addEventListener('start', () => {
     recognizing = true;
-    micBtn.classList.add('listening');
-    status.textContent = '🎙️ Listening...';
-    status.classList.add('show');
+    micBtn.classList.add('cws-listening');
+    status.textContent = 'Listening...';
+    status.classList.add('cws-visible');
   });
 
   speechRecognizer.addEventListener('end', () => {
     recognizing = false;
-    micBtn.classList.remove('listening');
-    status.classList.remove('show');
+    micBtn.classList.remove('cws-listening');
+    status.classList.remove('cws-visible');
   });
 
   speechRecognizer.addEventListener('error', () => {
     recognizing = false;
-    micBtn.classList.remove('listening');
+    micBtn.classList.remove('cws-listening');
     status.textContent = "Didn't catch that — try again.";
-    setTimeout(() => status.classList.remove('show'), 1800);
+    status.classList.add('cws-visible');
+    setTimeout(() => status.classList.remove('cws-visible'), 1800);
   });
 
   speechRecognizer.addEventListener('result', (e) => {
     const transcript = e.results[0][0].transcript;
-    const input = document.getElementById('input');
+    const input = document.getElementById('cws-chat-message');
     input.value = transcript;
     sendMessage();
   });
@@ -1636,7 +1628,11 @@ function initMic() {
       speechRecognizer.stop();
     } else {
       window.speechSynthesis?.cancel();
-      try { speechRecognizer.start(); } catch (e) { /* already started */ }
+      try {
+        speechRecognizer.start();
+      } catch (error) {
+        if (error?.name !== 'InvalidStateError') throw error;
+      }
     }
   });
 }

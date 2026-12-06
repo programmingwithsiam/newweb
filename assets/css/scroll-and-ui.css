@@ -17,101 +17,6 @@
   .chat-toggle-btn{ right: 78px; bottom: 12px; width:56px; height:56px }
 }
 
-/* User-controlled cinematic motion system */
-.motion-preference {
-  position: fixed;
-  right: 20px;
-  bottom: 92px;
-  z-index: 140;
-  font-family: Inter, sans-serif;
-}
-
-.motion-preference-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 0 14px;
-  border: 1px solid rgba(255,255,255,.12);
-  border-radius: 999px;
-  color: #f7f8fb;
-  background: rgba(12,16,25,.82);
-  backdrop-filter: blur(16px);
-  box-shadow: 0 14px 34px rgba(0,0,0,.28);
-  cursor: pointer;
-}
-
-.motion-preference-toggle i {
-  color: #a78bfa;
-}
-
-.motion-preference-panel {
-  position: absolute;
-  right: 0;
-  bottom: 52px;
-  width: min(320px, calc(100vw - 40px));
-  padding: 12px;
-  border: 1px solid rgba(255,255,255,.11);
-  border-radius: 18px;
-  background: rgba(10,13,21,.96);
-  box-shadow: 0 24px 70px rgba(0,0,0,.48);
-  backdrop-filter: blur(20px);
-}
-
-.motion-preference-panel[hidden] { display: none; }
-
-.motion-preference-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 6px 10px;
-}
-
-.motion-preference-head strong,
-.motion-preference-head small {
-  display: block;
-}
-
-.motion-preference-head strong { font-size: .86rem; }
-.motion-preference-head small { margin-top: 3px; color: #98a1b2; font-size: .72rem; }
-
-.motion-preference-close {
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: 50%;
-  color: #aeb6c4;
-  background: transparent;
-  cursor: pointer;
-  font-size: 1.2rem;
-}
-
-.motion-options {
-  display: grid;
-  gap: 6px;
-}
-
-.motion-options button {
-  display: grid;
-  gap: 2px;
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  text-align: left;
-  color: #f5f7fb;
-  background: rgba(255,255,255,.035);
-  cursor: pointer;
-}
-
-.motion-options button span { font-size: .82rem; font-weight: 700; }
-.motion-options button small { color: #98a1b2; font-size: .7rem; }
-.motion-options button.is-selected {
-  border-color: rgba(167,139,250,.48);
-  background: rgba(167,139,250,.12);
-}
-
 html.motion-full .hero-content {
   animation: hero-cinematic-in .85s cubic-bezier(.16,1,.3,1) both;
 }
@@ -344,12 +249,6 @@ html.motion-balanced .cinematic-grid-plane {
 html.motion-reduced .cinematic-background,
 html.motion-off .cinematic-background {
   display: none;
-}
-
-@media (max-width: 760px) {
-  .motion-preference { right: 12px; bottom: 78px; }
-  .motion-preference-toggle { width: 42px; padding: 0; justify-content: center; }
-  .motion-preference-toggle span { display: none; }
 }
 
 /* The cinematic background is rendered by a real Three.js scene. */

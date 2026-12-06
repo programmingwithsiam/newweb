@@ -887,6 +887,11 @@ html[data-theme="dark"] .layout > aside > .card{
 <link rel="stylesheet" href="/assets/css/scroll-and-ui.css?v=20261127-fullsite-background-1">
 <link rel="stylesheet" href="/assets/css/cinematic-background.css?v=20261203-background-polish-1">
   <style>#main{visibility:hidden}</style>
+  <style>
+    .portfolio-back{display:inline-flex;flex:0 0 auto;align-items:center;gap:7px;color:var(--text);text-decoration:none}
+    .portfolio-back svg{width:16px;height:16px}
+    @media(max-width:520px){.portfolio-back{width:38px;height:38px;justify-content:center;padding:0}.portfolio-back-label{display:none}}
+  </style>
   <script type="module" crossorigin src="/community/assets/index-DR6iZL1C.js"></script>
   <link rel="modulepreload" crossorigin href="/community/assets/preload-helper-h8mORISn.js">
 </head><body data-cinematic-background>
@@ -897,7 +902,8 @@ html[data-theme="dark"] .layout > aside > .card{
 <div class="cinematic-content-layer">
 <div class="community-watermark" aria-hidden="true"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><radialGradient id="gy" cx=".5" cy=".28" r=".85"><stop offset="0" stop-color="#fff29a"/><stop offset=".55" stop-color="#fdcb3b"/><stop offset="1" stop-color="#f2a31b"/></radialGradient><linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#19b0ff"/><stop offset="1" stop-color="#0a64e0"/></linearGradient><linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b88"/><stop offset="1" stop-color="#e6204f"/></linearGradient><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0453a"/><stop offset="1" stop-color="#f5a026"/></linearGradient></defs></svg>
-<nav class="bar"><a class="brand" href="https://codewithsiam.vercel.app/" aria-label="CodeWithSiam website"><img class="logo" src="/assets/images/profile-siam-round.png" alt=""><span class="bt">CodeWith<span>Siam</span></span></a>
+<nav class="bar"><a class="brand" href="/#community" aria-label="Back to CodeWithSiam portfolio"><img class="logo" src="/assets/images/profile-siam-round.png" alt=""><span class="bt">CodeWith<span>Siam</span></span></a>
+<a class="btn g portfolio-back" href="/#community" aria-label="Back to website" title="Back to website"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/><path d="M9 12h12"/><path d="M3 4v16"/></svg><span class="portfolio-back-label">Website</span></a>
 <div class="sbox" role="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><input id="sq" type="search" placeholder="Search CodeWithSiam" aria-label="Search people, posts and reels" autocomplete="off"><div class="sres" id="sres" role="listbox"></div></div>
 <div class="tabs" role="tablist"><button role="tab" id="tHome" aria-selected="true">Home</button><button role="tab" id="tReels" aria-selected="false">Reels</button><button role="tab" id="tProf" aria-selected="false">Profile</button></div>
 <button class="btn g cwm-navbtn" id="cwmOpen" aria-label="Open messages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="cwm-nb" id="cwmBadge" hidden></span></button>

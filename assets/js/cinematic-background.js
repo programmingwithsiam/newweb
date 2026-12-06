@@ -1,4 +1,4 @@
-import { getMotionMode, initMotionPreferences } from './motion-preferences.js';
+import { getMotionMode, initMotionPreferences } from './motion-preferences.js?v=20261206-full-motion-default-1';
 
 let cleanup = null;
 let sceneModulePromise = null;

@@ -95,3 +95,7 @@ html[data-theme="light"] .cinematic-content-layer {
     min-height: 100dvh;
   }
 }
+
+body[data-cinematic-background]:has(> #contact:not(.page-hidden)) > .cinematic-content-layer {
+  min-height: 0;
+}

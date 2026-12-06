@@ -6,8 +6,9 @@
     "node": "22.x"
   },
   "scripts": {
-    "dev": "npx --yes serve .",
-    "start": "npx --yes serve .",
+    "dev": "PORT=8000 node server/src/index.js",
+    "start": "node server/src/index.js",
+    "test:chat": "node --test tests/chat-api.test.mjs",
     "build:cinematic": "esbuild assets/js/cinematic-scene.js --bundle --minify --format=esm --outfile=assets/js/cinematic-scene.bundle.js",
     "check": "node --check \"api/[...path].js\" && node --check server/handlers/*.cjs && node --check server/community-media.cjs && node --check assets/js/animations.js && node --check assets/js/auth-app.js && node --check assets/js/auth.js && node --check assets/js/course-enrollment.js && node --check assets/js/course-learning.js && node --check assets/js/courses-db.js && node --check assets/js/firebase-init.js && node --check assets/js/live-learning.js && node --check assets/js/page-renderers.js && node --check assets/js/script.js && node --check assets/js/cinematic-scene.js && node --check assets/js/stories.js && node --check assets/js/story-manager.js && node --check assets/js/ui-effects.js && node --check assets/js/user-profile.js && node --check community-app/src/community-production.js && node --check server/src/env.js && node --check server/src/index.js",
     "test:community-api": "node --test tests/community-api-local.test.mjs tests/community-social-api.test.mjs",

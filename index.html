@@ -57,9 +57,10 @@
 
   <!-- Styles -->
   <link rel="stylesheet" href="/assets/css/style.css?v=20261120-auth-cleanup-1" />
-  <link rel="stylesheet" href="/assets/css/scroll-and-ui.css?v=20261127-cinematic-particles-1" />
-  <link rel="stylesheet" href="/assets/css/inspired-ui.css?v=20261127-fullsite-background-1" />
-  <link rel="stylesheet" href="/assets/css/cinematic-background.css?v=20261203-background-polish-1" />
+  <link rel="stylesheet" href="/assets/css/scroll-and-ui.css?v=20261206-full-motion-default-1" />
+  <link rel="stylesheet" href="/assets/css/inspired-ui.css?v=20261206-community-portal-1" />
+  <link rel="stylesheet" href="/assets/css/cinematic-background.css?v=20261206-contact-gap-1" />
+  <link rel="stylesheet" href="/assets/css/chat-widget.css?v=20261206-desktop-chat-layout-2" />
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
 
@@ -200,7 +201,7 @@
         <a href="#about" data-page-link="about">About</a>
         <a href="#projects" data-page-link="projects">Projects</a>
         <a href="#learn" data-page-link="learn">Learn</a>
-        <a href="/community/">Community</a>
+        <a href="#community" data-page-link="community">Community</a>
         <a href="#contact" data-page-link="contact">Contact</a>
         <div class="nav-auth" id="navAuthLoggedOut">
           <button type="button" class="btn btn-outline small" id="headerSignInBtn">Sign In</button>
@@ -248,16 +249,24 @@
             <a href="#projects" class="btn btn-primary">See My Projects</a>
             <a href="#learn" class="btn btn-outline" id="continueLearningHeroBtn">Explore Courses</a>
             <a href="#contact" class="btn btn-outline">Get in Touch</a>
+            <a href="/assets/documents/MD_Siam_Ahmed_Resume.pdf" class="btn btn-outline"
+              download="MD_Siam_Ahmed_Resume.pdf">
+              <i class="fa-solid fa-download" aria-hidden="true"></i> Download Resume
+            </a>
           </div>
         </div>
 
-        <div class="hero-photo">
+        <figure class="hero-photo">
           <picture>
             <source srcset="assets/images/profile-siam.webp" type="image/webp" />
             <img src="assets/images/profile-siam.jpeg" alt="Siam - Python, Data Science & AI Learner"
               class="hero-photo-img" width="240" height="240" fetchpriority="high" />
           </picture>
-        </div>
+          <figcaption class="hero-photo-caption">
+            <strong>Md Siam Ahmmed</strong>
+            <span>Python • AI/ML Developer</span>
+          </figcaption>
+        </figure>
       </div>
     </section>
 
@@ -269,8 +278,6 @@
           <div class="about-text">
             <blockquote class="about-tagline">Still a student. Already building. Always learning.</blockquote>
             <p>
-              I’m a <strong>Data Science and Machine Learning Developer from Bangladesh</strong> with a strong interest
-              in Python, AI, and Web Development.
               I’m a <strong>Data Science and Machine Learning Developer from Bangladesh</strong> with a strong interest
               in Python, AI, and Web Development.
             </p>
@@ -1308,7 +1315,16 @@
   <!-- COMMUNITY -->
   <section class="section" id="community" data-page="community">
     <div class="container reveal">
-      <iframe class="community-page-frame" src="/community/index.html" title="CodeWithSiam Community feed"></iframe>
+      <div class="community-portal">
+        <div class="community-portal-copy">
+          <p class="community-portal-kicker">LEARN TOGETHER</p>
+          <h2 class="section-title">CodeWithSiam <span class="accent">Community</span></h2>
+          <p class="section-sub">Share your projects, meet other learners, and grow together with the CodeWithSiam community.</p>
+        </div>
+        <a class="btn btn-primary" href="/community/">
+          View Community <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+        </a>
+      </div>
     </div>
   </section>
 
@@ -1393,33 +1409,53 @@
     </div>
   </section>
 
-  <aside class="chatbox" aria-label="CodeWithSiam AI assistant" aria-hidden="true">
-    <div class="chat-header"><span class="bot-dot" aria-hidden="true"></span><span>CodeWithSiam
-        Assistant</span><span class="online-indicator">Ready</span><button type="button" id="voiceToggle"
-        aria-label="Toggle voice replies" aria-pressed="true">🔊</button></div>
-    <div id="chat" role="log" aria-live="polite">
-      <div class="msg bot-msg"><span class="avatar">🤖</span>
-        <div class="bubble">Hi, I’m the CodeWithSiam assistant. Ask me about Siam, Python, AI/ML, projects,
-          courses, or the learning platform.</div>
+  <aside class="cws-chat-panel" id="cws-chat-panel" role="dialog" aria-label="CodeWithSiam Assistant"
+    aria-hidden="true">
+    <header class="cws-chat-header">
+      <img class="cws-chat-avatar" src="/assets/images/profile-siam.jpeg" alt="">
+      <div class="cws-chat-brand">
+        <strong>CodeWithSiam Assistant</strong>
+        <span>Python &amp; AI/ML developer</span>
+      </div>
+      <div class="cws-chat-actions">
+        <button type="button" id="cws-mic-btn" class="cws-icon-button" aria-label="Use voice input" title="Speak">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"></path></svg>
+        </button>
+        <button type="button" id="cws-voice-toggle" class="cws-icon-button" aria-label="Mute voice replies"
+          aria-pressed="true" title="Toggle voice replies">
+          <svg class="cws-volume-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4H4z"></path><path d="M16 9a5 5 0 0 1 0 6m2-9a9 9 0 0 1 0 12"></path></svg>
+        </button>
+        <button type="button" id="cws-close-btn" class="cws-icon-button" aria-label="Close chat" title="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+        </button>
+      </div>
+    </header>
+    <div class="cws-chat-messages" id="cws-chat-messages" role="log" aria-live="polite" aria-relevant="additions">
+      <div class="cws-message cws-message-assistant">
+        <p class="cws-bubble">Assalamu alaikum! Ask me anything in Bangla, English, or Banglish. I can help with general questions or tell you about Siam’s Python and AI projects.</p>
       </div>
     </div>
-    <div class="chat-suggestions" aria-label="Suggested questions">
-      <button type="button" class="suggest-btn" data-question="What projects has Siam built?">Projects?</button>
-      <button type="button" class="suggest-btn" data-question="What are Siam's Python skills?">Python skills?</button>
-      <button type="button" class="suggest-btn" data-question="Tell me about the free course.">Free course?</button>
-      <button type="button" class="suggest-btn" data-question="How can I contact Siam?">Contact?</button>
+    <div class="cws-chat-suggestions" aria-label="Suggested questions">
+      <button type="button" class="cws-suggestion" data-question="What can you help me with?">What can you do?</button>
+      <button type="button" class="cws-suggestion" data-question="Explain artificial intelligence in simple terms.">Explain AI simply</button>
+      <button type="button" class="cws-suggestion" data-question="What projects has Siam built?">Siam's projects</button>
+      <button type="button" class="cws-suggestion" data-question="What are Siam's Python skills?">Python skills</button>
+      <button type="button" class="cws-suggestion" data-question="Tell me about the free Python course.">Free course</button>
+      <button type="button" class="cws-suggestion" data-question="How can I contact Siam?">Contact</button>
     </div>
-    <p id="micStatus" class="mic-status" aria-live="polite"></p>
-    <div class="chat-input-wrap">
-      <button type="button" id="micBtn" aria-label="Use voice input">🎙️</button>
-      <input id="input" type="text" placeholder="Ask CodeWithSiam..." autocomplete="off"
-        aria-label="Message CodeWithSiam assistant">
-      <button type="button" id="sendBtn">Send <span aria-hidden="true">➤</span></button>
-    </div>
+    <p id="cws-mic-status" class="cws-mic-status" aria-live="polite"></p>
+    <form class="cws-chat-input" id="cws-chat-form">
+      <input id="cws-chat-message" name="message" type="text" maxlength="500" placeholder="Ask CodeWithSiam..."
+        autocomplete="off" aria-label="Message CodeWithSiam Assistant">
+      <button type="submit" id="cws-send-btn" class="cws-send-button" aria-label="Send message" title="Send">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"></path></svg>
+      </button>
+    </form>
   </aside>
-  <button type="button" class="chat-toggle-btn" id="chatToggleBtn" aria-label="Open CodeWithSiam AI assistant"
-    aria-expanded="false"><span class="chat-icon" aria-hidden="true">💬</span><span class="online-badge-small"
-      aria-hidden="true"></span></button>
+  <button type="button" class="cws-chat-toggle" id="cws-chat-toggle" aria-label="Open CodeWithSiam Assistant"
+    aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8.4 8.4 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 20l1.1-3.3a8.3 8.3 0 0 1-1.1-4.2A8.5 8.5 0 0 1 11.5 4H12a8.4 8.4 0 0 1 8 7.5z"></path></svg>
+  </button>
 
   <div class="container reveal">
     <footer>
@@ -1433,7 +1469,7 @@
   <!-- /siteRoot -->
   </div>
 
-  <script type="module" src="/assets/js/script.js?v=20261203-background-polish-1"></script>
+  <script type="module" src="/assets/js/script.js?v=20261206-single-page-scroll-1"></script>
   <script type="module" src="/assets/js/auth-app.js?v=20261120-google-only-auth-1"></script>
 </body>
 

@@ -128,7 +128,7 @@ export function initParticles() {
   };
 }
 
-/* ---------- Hash-based portfolio pages ---------- */
+/* ---------- Single-page section navigation ---------- */
 const portfolioPages = new Set(['home', 'about', 'projects', 'learn', 'community', 'contact']);
 
 function normalizePage(page) {
@@ -138,41 +138,39 @@ function normalizePage(page) {
 
 let currentPortfolioPage = 'home';
 
-function renderPortfolioPage(page, { scrollToTop = true } = {}) {
+function renderPortfolioPage(page, { scrollToSection = true } = {}) {
   currentPortfolioPage = page;
-  document.querySelectorAll('section[data-page]').forEach((section) => {
-    const isShared = section.hasAttribute('data-page-shared');
-    section.classList.toggle('page-hidden', !isShared && section.dataset.page !== page);
-  });
 
   document.querySelectorAll('#nav a[data-page-link]').forEach((link) => {
     const isActive = link.dataset.pageLink === page;
     link.classList.toggle('is-current', isActive);
-    if (isActive) link.setAttribute('aria-current', 'page');
+    if (isActive) link.setAttribute('aria-current', 'location');
     else link.removeAttribute('aria-current');
   });
 
-  if (scrollToTop) window.scrollTo(0, 0);
+  if (scrollToSection) {
+    const section = document.getElementById(page);
+    if (section) requestAnimationFrame(() => section.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
 }
 
 export function activateSection(sectionId) {
   const route = String(sectionId || '').replace(/^#/, '');
-  if (route === 'community') {
-    window.location.assign('/community/index.html');
-    return;
-  }
   const target = normalizePage(route);
   if (!target) {
     const anchor = document.getElementById(route);
     const owningPage = normalizePage(anchor?.closest('section[data-page]')?.dataset.page);
     if (!anchor) return;
     if (owningPage && owningPage !== currentPortfolioPage) {
-      renderPortfolioPage(owningPage, { scrollToTop: false });
+      renderPortfolioPage(owningPage, { scrollToSection: false });
     }
     requestAnimationFrame(() => anchor.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     return;
   }
-  if (window.location.hash !== `#${target}`) window.location.hash = target;
+  if (window.location.hash !== `#${target}`) {
+    window.location.hash = target;
+    return;
+  }
   renderPortfolioPage(target);
 }
 
@@ -183,10 +181,6 @@ function bindSingleSectionNavigation() {
     if (route.startsWith('project/')) {
       renderPortfolioPage('projects');
       initialized = true;
-      return;
-    }
-    if (route === 'community') {
-      window.location.replace('/community/index.html');
       return;
     }
     if (!route) {
@@ -207,7 +201,7 @@ function bindSingleSectionNavigation() {
     const anchor = document.getElementById(route);
     if (anchor) {
       const owningPage = normalizePage(anchor.closest('section[data-page]')?.dataset.page);
-      if (owningPage) renderPortfolioPage(owningPage, { scrollToTop: false });
+      if (owningPage) renderPortfolioPage(owningPage, { scrollToSection: false });
       requestAnimationFrame(() => anchor.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     } else if (!initialized) {
       renderPortfolioPage('home');
@@ -217,6 +211,7 @@ function bindSingleSectionNavigation() {
 
   window.addEventListener('hashchange', updatePage);
   updatePage();
+  bindNavActiveObserver();
 
   document.querySelectorAll('a[data-page-link]').forEach((link) => {
     link.addEventListener('click', (event) => {
@@ -247,7 +242,10 @@ function bindNavActiveObserver() {
     const targetId = visible.target.id;
     navLinks.forEach(link => {
       const href = link.getAttribute('href');
-      link.classList.toggle('is-current', href === `#${targetId}`);
+      const isActive = href === `#${targetId}`;
+      link.classList.toggle('is-current', isActive);
+      if (isActive) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
     });
   }, {
     threshold: [0.2, 0.4, 0.7],

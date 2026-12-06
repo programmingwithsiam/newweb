@@ -1,14 +1,18 @@
 import './env.js';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 
 const require = createRequire(import.meta.url);
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const isDirectExecution = process.argv[1] &&
+    resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 const communityApiHandlers = new Map([
+    ['/api/chat', require('../handlers/chat.cjs')],
     ['/api/sign-upload', require('../handlers/sign-upload.cjs')],
     ['/api/verify-media', require('../handlers/verify-media.cjs')],
     ['/api/delete-media', require('../handlers/delete-media.cjs')],
@@ -23,7 +27,7 @@ const communityApiHandlers = new Map([
     ['/api/admin-delete-post', require('../handlers/admin-delete-post.cjs')],
 ]);
 const app = express();
-const port = Number(process.env.PORT) || 3001;
+const port = Number(process.env.PORT) || 8000;
 const PRODUCTION_ORIGIN = 'https://codewithsiam.vercel.app';
 
 export function getAllowedOrigins(nodeEnv = process.env.NODE_ENV, configured = process.env.ALLOWED_ORIGINS) {
@@ -47,7 +51,7 @@ const allowedOrigins = getAllowedOrigins();
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use(helmet());
+app.use(helmet(isDirectExecution ? { contentSecurityPolicy: false } : undefined));
 app.use(cors({
     origin(origin, callback) {
         const isLocalDevelopmentOrigin = process.env.NODE_ENV !== 'production' &&
@@ -79,7 +83,14 @@ app.use((error, _req, res, _next) => {
     return res.status(500).json({ error: 'The request could not be completed.' });
 });
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isDirectExecution) {
+    app.use((req, res, next) => {
+        if (/^\/(?:server|node_modules|tests|\.git|\.vscode)(?:\/|$)/.test(req.path)) {
+            return res.sendStatus(404);
+        }
+        next();
+    });
+    app.use(express.static(projectRoot, { dotfiles: 'deny' }));
     app.listen(port, () => {
         console.info(JSON.stringify({ timestamp: new Date().toISOString(), stage: 'server_listening', port }));
     });

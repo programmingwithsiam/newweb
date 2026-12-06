@@ -601,31 +601,31 @@ export async function initSiteLiveChat() {
 }
 
 export function initChatToggle() {
-  const toggle = document.getElementById('chatToggleBtn');
-  const chat = document.getElementById('chatbot') || document.querySelector('.chatbox');
+  const toggle = document.getElementById('cws-chat-toggle');
+  const chat = document.getElementById('cws-chat-panel');
   if (!toggle || !chat) return;
   if (toggle.dataset.chatBound === 'true') return;
   toggle.dataset.chatBound = 'true';
 
   function setOpen(open) {
-    chat.classList.toggle('active', open);
-    toggle.classList.toggle('open', open);
+    chat.classList.toggle('cws-open', open);
     toggle.setAttribute('aria-expanded', String(open));
     chat.setAttribute('aria-hidden', String(!open));
     if (open) {
-      setTimeout(() => document.getElementById('input')?.focus(), 180);
+      setTimeout(() => document.getElementById('cws-chat-message')?.focus(), 180);
     } else {
       toggle.focus();
     }
   }
 
+  document.getElementById('cws-close-btn')?.addEventListener('click', () => setOpen(false));
   toggle.onclick = () => {
-    const isOpen = chat.classList.contains('active');
+    const isOpen = chat.classList.contains('cws-open');
     setOpen(!isOpen);
   };
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && chat.classList.contains('active')) {
+    if (e.key === 'Escape' && chat.classList.contains('cws-open')) {
       setOpen(false);
     }
   });
