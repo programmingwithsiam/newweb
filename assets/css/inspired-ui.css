@@ -406,6 +406,10 @@ footer { border-top: 1px solid var(--inspired-line); background: transparent; }
   #about .stat-item p { margin: 5px 0 0; font-size: .66rem; line-height: 1.35; overflow-wrap: anywhere; }
   #about .about-tags { min-width: 0; gap: 8px; padding: 14px; border: 1px solid var(--inspired-line); border-radius: 14px; background: rgba(24,31,39,.62); }
   #about .about-tags .tag { padding: 7px 10px; font-size: .68rem; line-height: 1.35; white-space: normal; }
+  #projects > .container { width: 100%; max-width: 1170px; }
+  #projects .projects-grid { display: flex; flex-wrap: nowrap; gap: 14px; overflow-x: auto; overflow-y: hidden; padding: 6px 2px 14px; scroll-padding-inline: 2px; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-color: var(--inspired-lime) rgba(255,255,255,.08); scrollbar-width: thin; }
+  #projects .project-card { flex: 0 0 min(80vw, 320px); scroll-snap-align: start; }
+  #projects .project-showcase-bar::after { content: "Swipe to explore  →"; color: var(--inspired-muted); font-size: .68rem; letter-spacing: .04em; }
   .hero-btns .btn { flex: 1 1 150px; text-align: center; }
   #course { padding-inline: 16px; }
   #course .course-catalog { grid-template-columns: minmax(0, 1fr); gap: 16px; }
