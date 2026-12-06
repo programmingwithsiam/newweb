@@ -329,7 +329,7 @@ export function initRevealOnScroll() {
         obs.unobserve(e.target);
       }
     });
-  }, { threshold: 0.15 });
+  }, { threshold: 0 });
   items.forEach(i => obs.observe(i));
 }
 
