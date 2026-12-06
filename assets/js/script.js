@@ -471,10 +471,13 @@ async function initGitHubProjects() {
   if (!grid) return;
   window.addEventListener('hashchange', renderProjectRoute);
 
-  const fallbackMarkup = `
-    <div class="empty-message">Loading GitHub projects...</div>
-  `;
-  grid.innerHTML = fallbackMarkup;
+  const fallbackCount = grid.querySelectorAll('.project-card').length;
+  const countElement = document.getElementById('githubProjectCount');
+  if (fallbackCount) {
+    if (countElement) countElement.textContent = `${fallbackCount} featured projects`;
+  } else {
+    grid.innerHTML = '<div class="empty-message">Loading GitHub projects...</div>';
+  }
 
   try {
     const cached = safeStorageGet(GITHUB_PROJECTS_CACHE_KEY);
@@ -502,13 +505,12 @@ async function initGitHubProjects() {
       .filter(repo => !repo.private && !repo.fork && repo.name);
 
     if (!publicRepos.length) {
-      const count = document.getElementById('githubProjectCount');
-      if (count) count.textContent = 'No public repositories yet';
+      if (fallbackCount) return;
+      if (countElement) countElement.textContent = 'No public repositories yet';
       grid.innerHTML = '<div class="empty-message">No public projects available yet.</div>';
       return;
     }
-    const count = document.getElementById('githubProjectCount');
-    if (count) count.textContent = `${publicRepos.length} projects · popular picks first`;
+    if (countElement) countElement.textContent = `${publicRepos.length} projects · popular picks first`;
 
     const byPopularity = [...publicRepos].sort((a, b) =>
       (b.stargazers_count || 0) - (a.stargazers_count || 0) ||
@@ -576,6 +578,11 @@ async function initGitHubProjects() {
     renderProjectRoute();
   } catch (error) {
     console.error('Failed to load GitHub projects:', error);
+    const visibleCount = grid.querySelectorAll('.project-card').length;
+    if (visibleCount) {
+      if (countElement) countElement.textContent = `${visibleCount} projects · GitHub refresh unavailable`;
+      return;
+    }
     grid.innerHTML = '<div class="empty-message">GitHub projects could not be loaded right now. Please try again in a moment.</div>';
   }
 }
