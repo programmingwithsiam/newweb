@@ -141,6 +141,10 @@ let currentPortfolioPage = 'home';
 function renderPortfolioPage(page, { scrollToSection = true } = {}) {
   currentPortfolioPage = page;
 
+  document.querySelectorAll('section[data-page].page-hidden').forEach((section) => {
+    section.classList.remove('page-hidden');
+  });
+
   document.querySelectorAll('#nav a[data-page-link]').forEach((link) => {
     const isActive = link.dataset.pageLink === page;
     link.classList.toggle('is-current', isActive);
