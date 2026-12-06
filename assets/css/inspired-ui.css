@@ -516,25 +516,25 @@ footer { border-top: 1px solid var(--inspired-line); background: transparent; }
 }
 
 .hero-photo {
-  display: flex;
-  width: min(320px, 100%);
-  flex-direction: column;
-  gap: 12px;
+  display: block;
+  width: min(250px, 100%);
+  min-width: 0;
   margin: 0;
-  padding: 9px;
-  border: 1px solid rgba(230, 255, 50, .28);
-  border-radius: 22px;
-  background: rgba(13, 17, 22, .68);
-  box-shadow: 0 22px 60px rgba(0, 0, 0, .42), inset 0 1px rgba(255, 255, 255, .07);
-  transition: transform .24s ease, border-color .24s ease, box-shadow .24s ease;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .hero-photo picture {
   display: block;
-  width: 100%;
-  aspect-ratio: 4 / 5;
+  width: min(250px, 100%);
+  aspect-ratio: 1;
+  margin-inline: auto;
   overflow: hidden;
-  border-radius: 15px;
+  border: 3px solid rgba(230, 255, 50, .42);
+  border-radius: 50%;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .28);
 }
 
 .hero-photo-img {
@@ -550,34 +550,13 @@ footer { border-top: 1px solid var(--inspired-line); background: transparent; }
   box-shadow: none;
 }
 
-.hero-photo-caption {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 2px 6px 5px;
-}
-
-.hero-photo-caption strong {
-  color: #e8efe9;
-  font-size: .875rem;
-  letter-spacing: .02em;
-}
-
-.hero-photo-caption span {
-  color: #a4afb8;
-  font-size: .7rem;
-}
-
-.hero-photo:hover {
-  transform: translateY(-4px);
-  border-color: rgba(230, 255, 50, .52);
-  background: rgba(20, 25, 30, .76);
-  box-shadow: 0 26px 68px rgba(0, 0, 0, .46), inset 0 1px rgba(255, 255, 255, .08);
+.hero-photo:hover picture {
+  border-color: rgba(230, 255, 50, .78);
 }
 
 @media (max-width: 767px) {
   .hero-photo {
-    width: min(280px, 80vw);
+    width: min(250px, 70vw);
   }
 }
 
