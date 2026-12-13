@@ -288,7 +288,7 @@ export async function fetchAllCourses({
 
   const loadFromFirestore = async () => {
     const { collection, doc, getDoc, getDocs, limit, orderBy, query, startAfter } = await loadFirestore();
-    const isAdminUser = currentUser?.email?.toLowerCase() === 'mdsiamahmmedloselovestroy@gmail.com';
+    const isAdminUser = currentUser?.email?.toLowerCase() === 'connect.siam84@gmail.com';
     const isVerifiedUser = currentUser?.emailVerified === true;
     let coursesQuery;
     if (courseId) {

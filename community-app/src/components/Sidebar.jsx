@@ -34,7 +34,7 @@ export default function Sidebar({ mobileOpen = false, onClose }) {
   const { user, profile } = useAuth();
   const { chats } = useChats();
   const unreadTotal = chats.reduce((sum, chat) => sum + Number(chat.unread?.[user?.uid] || 0), 0);
-  const isAdmin = user?.email?.toLowerCase() === 'mdsiamahmmedloselovestroy@gmail.com';
+  const isAdmin = user?.email?.toLowerCase() === 'connect.siam84@gmail.com';
 
   return (
     <>

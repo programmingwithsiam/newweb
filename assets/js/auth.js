@@ -8,7 +8,7 @@
 
 import { auth, db, isFirebaseConfigured } from './firebase-init.js';
 
-export const ADMIN_EMAIL = 'mdsiamahmmedloselovestroy@gmail.com';
+export const ADMIN_EMAIL = 'connect.siam84@gmail.com';
 
 let authModule = null;
 let firestoreModule = null;

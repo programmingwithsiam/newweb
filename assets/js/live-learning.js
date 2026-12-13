@@ -106,7 +106,7 @@ async function initComments(user = auth?.currentUser, sessionId = '') {
   }
   const { collection, addDoc, arrayRemove, arrayUnion, deleteDoc, doc, getDoc, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where } = await import('https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js');
   const profile = user ? (await getDoc(doc(db, 'users', user.uid)).catch(() => null))?.data() || {} : {};
-  const identity = { uid: user?.uid || '', name: profile.name || user?.displayName || user?.email?.split('@')[0] || 'Member', photoURL: profile.photoURL || user?.photoURL || '', admin: user?.email?.toLowerCase() === 'mdsiamahmmedloselovestroy@gmail.com' };
+  const identity = { uid: user?.uid || '', name: profile.name || user?.displayName || user?.email?.split('@')[0] || 'Member', photoURL: profile.photoURL || user?.photoURL || '', admin: user?.email?.toLowerCase() === 'connect.siam84@gmail.com' };
   let comments = [];
   let latestSnapshot;
   let replyTo = null;
