@@ -370,10 +370,18 @@
   }
 }
 
+@media (min-width: 601px) and (max-width: 899px) {
+  #cws-chat-panel {
+    width: min(420px, calc(100vw - 32px));
+    height: min(560px, calc(100dvh - 48px));
+  }
+}
+
 @media (max-width: 600px) {
   #cws-chat-panel {
     inset: 0;
-    width: 100vw;
+    width: auto;
+    height: 100vh;
     height: 100dvh;
     min-height: 0;
     max-height: none;
@@ -395,9 +403,37 @@
     padding-left: calc(12px + env(safe-area-inset-left));
   }
 
+  #cws-chat-panel .cws-chat-suggestions {
+    padding-right: calc(12px + env(safe-area-inset-right));
+    padding-left: calc(12px + env(safe-area-inset-left));
+  }
+
   .cws-chat-toggle {
     right: 16px;
     bottom: 16px;
+  }
+}
+
+@media (max-width: 380px) {
+  #cws-chat-panel .cws-chat-header {
+    gap: 8px;
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  #cws-chat-panel .cws-chat-avatar {
+    width: 38px;
+    height: 38px;
+    flex-basis: 38px;
+  }
+
+  #cws-chat-panel .cws-chat-actions {
+    gap: 0;
+  }
+
+  #cws-chat-panel .cws-icon-button {
+    width: 32px;
+    height: 32px;
   }
 }
 

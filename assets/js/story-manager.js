@@ -219,6 +219,8 @@ export function renderStoryCard(story) {
           src="${story.avatarUrl ? escapeHtml(story.avatarUrl) : `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23667eea' width='100' height='100'/%3E%3Ctext x='50' y='55' font-size='50' text-anchor='middle' fill='%23fff' font-weight='bold'%3E${initials(story.authorName)}%3C/text%3E%3C/svg%3E`}" 
           alt="Story by ${escapeHtml(story.authorName)}"
           class="story-avatar"
+          loading="lazy"
+          decoding="async"
         >
       </div>
       <div class="story-info">

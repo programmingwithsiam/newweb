@@ -252,52 +252,114 @@ export async function fetchCourseEnrollment(uid, courseId) {
 }
 
 /* ---------- READ: public course metadata plus authorized lesson videos ---------- */
-export async function fetchAllCourses({ includeLessons = true } = {}) {
-  if (!isFirebaseConfigured || !db) return getDefaultCourses();
+export async function fetchAllCourses({
+  includeLessons = true,
+  forceRefresh = false,
+  onCatalogReady,
+  onPageInfo,
+  pageSize,
+  cursor,
+  courseId,
+  lessonId,
+} = {}) {
+  if (!isFirebaseConfigured || !db) {
+    throw new Error('Firebase is not configured; the course catalog cannot be loaded.');
+  }
   const currentUser = auth?.currentUser || null;
-  if (!includeLessons && !currentUser) {
+  if (!includeLessons && !currentUser && pageSize && !forceRefresh && !cursor && !courseId) {
     const cached = readCourseCatalogCache();
-    if (cached) return cached;
+    if (cached) {
+      const cachedPage = cached.slice(0, pageSize);
+      onCatalogReady?.(cachedPage);
+      if (cached.length < pageSize) {
+        onPageInfo?.({ cursor: null, hasMore: false });
+        return cachedPage;
+      }
+      const { collection, getDocs, limit, orderBy, query } = await loadFirestore();
+      const cursorSnapshot = await getDocs(query(collection(db, 'courses'), orderBy('order'), limit(pageSize + 1)));
+      const pageDocs = cursorSnapshot.docs.slice(0, pageSize);
+      onPageInfo?.({
+        cursor: pageDocs.at(-1) || null,
+        hasMore: cursorSnapshot.docs.length > pageSize,
+      });
+      return cachedPage;
+    }
   }
 
   const loadFromFirestore = async () => {
-    const { collection, doc, getDoc, getDocs, limit, query } = await loadFirestore();
-    const coursesSnap = await Promise.race([
-      getDocs(query(collection(db, 'courses'), limit(100))),
+    const { collection, doc, getDoc, getDocs, limit, orderBy, query, startAfter } = await loadFirestore();
+    const isAdminUser = currentUser?.email?.toLowerCase() === 'mdsiamahmmedloselovestroy@gmail.com';
+    const isVerifiedUser = currentUser?.emailVerified === true;
+    let coursesQuery;
+    if (courseId) {
+      coursesQuery = getDoc(doc(db, 'courses', courseId)).then(snapshot => ({
+        docs: snapshot.exists() ? [snapshot] : [],
+        empty: !snapshot.exists(),
+        metadata: snapshot.metadata,
+      }));
+    } else if (pageSize) {
+      const filters = [orderBy('order'), ...(cursor ? [startAfter(cursor)] : []), limit(pageSize + 1)];
+      coursesQuery = getDocs(query(collection(db, 'courses'), ...filters));
+    } else {
+      coursesQuery = getDocs(query(collection(db, 'courses'), limit(100)));
+    }
+    const coursesRequest = Promise.race([
+      coursesQuery,
       new Promise((_, reject) => setTimeout(() => reject(new Error('Course catalog timed out while loading.')), 3500))
     ]);
 
-    if (coursesSnap.empty) {
-      const fallback = getDefaultCourses();
-      writeCourseCatalogCache(fallback);
-      return fallback;
-    }
-
-    const currentUser = auth?.currentUser || null;
-    const isAdminUser = currentUser?.email?.toLowerCase() === 'mdsiamahmmedloselovestroy@gmail.com';
-    const isVerifiedUser = currentUser?.emailVerified === true;
-    let emailAccess = false;
-    let courseAccessIds = [];
+    let accessRequest = Promise.resolve(null);
     if (isVerifiedUser && currentUser.email) {
-      try {
-        const accessSnap = await Promise.race([
-          getDoc(doc(db, 'authorized_users', currentUser.email.toLowerCase())),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Authorized user access timed out.')), 2500))
-        ]);
-        if (accessSnap.exists()) {
-          const accessData = accessSnap.data();
-          emailAccess = accessData.access === 'granted';
-          courseAccessIds = Array.isArray(accessData.courseIds) ? accessData.courseIds : [];
-        }
-      } catch (error) {
+      accessRequest = Promise.race([
+        getDoc(doc(db, 'authorized_users', currentUser.email.toLowerCase())),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Authorized user access timed out.')), 2500))
+      ]).catch(error => {
         console.warn('Email authorization unavailable:', error.code || error.message);
-      }
+        return null;
+      });
     }
 
-    const courses = await Promise.all(sortByOrder(coursesSnap.docs
+    const [coursesSnap, accessSnap] = await Promise.all([coursesRequest, accessRequest]);
+    if (coursesSnap.empty) {
+      if (coursesSnap.metadata?.fromCache) {
+        throw new Error('The offline Firestore cache has no course catalog data.');
+      }
+      if (!includeLessons && !currentUser && !cursor && !courseId) writeCourseCatalogCache([]);
+      onCatalogReady?.([]);
+      onPageInfo?.({ cursor: null, hasMore: false });
+      return [];
+    }
+
+    const pageDocs = pageSize ? coursesSnap.docs.slice(0, pageSize) : coursesSnap.docs;
+    onPageInfo?.({
+      cursor: pageDocs.at(-1) || cursor || null,
+      hasMore: Boolean(pageSize && coursesSnap.docs.length > pageSize),
+    });
+    const accessData = accessSnap?.exists() ? accessSnap.data() : null;
+    const emailAccess = accessData?.access === 'granted';
+    const courseAccessIds = Array.isArray(accessData?.courseIds) ? accessData.courseIds : [];
+
+    const courseDocs = sortByOrder(pageDocs
       .map(doc => ({ id: doc.id, ...doc.data() }))
-      .filter(course => !isRemovedCourse(course))).map(async (course) => {
-      const enrollment = currentUser ? await fetchCourseEnrollment(currentUser.uid, course.id).catch(() => null) : null;
+      .filter(course => !isRemovedCourse(course)));
+    const moduleRequests = courseDocs.map(course => {
+      if (!includeLessons && course.status !== 'published') return Promise.resolve({ snapshot: { docs: [] } });
+      return Promise.race([
+        getDocs(query(collection(db, 'courses', course.id, 'modules'), limit(100))),
+        new Promise((_, reject) => setTimeout(() => reject(new Error(`Modules for ${course.id} timed out.`)), 2500))
+      ]).then(snapshot => ({ snapshot })).catch(error => {
+        if (includeLessons) return { error };
+        console.warn(`Course metadata unavailable for ${course.id}:`, error.code || error.message);
+        return { snapshot: { docs: [] } };
+      });
+    });
+    const authorizedCourseDocs = await Promise.all(courseDocs.map(async course => {
+      const enrollment = currentUser
+        ? await fetchCourseEnrollment(currentUser.uid, course.id).catch(error => {
+          console.warn(`Enrollment unavailable for course ${course.id}:`, error.code || error.message);
+          return null;
+        })
+        : null;
       const legacyAccess = isVerifiedUser && emailAccess && (!courseAccessIds.length || courseAccessIds.includes(course.id));
       const hasAccess = isAdminUser || enrollment?.status === 'approved' || (legacyAccess && enrollment?.status !== 'revoked');
       const accessStatus = isAdminUser || hasAccess ? 'approved' : enrollment?.status || 'not_enrolled';
@@ -305,17 +367,25 @@ export async function fetchAllCourses({ includeLessons = true } = {}) {
       course.accessStatus = accessStatus;
       course.accessSource = enrollment?.accessSource || (legacyAccess ? 'legacy' : '');
       course.accessDenied = !hasAccess;
+      return course;
+    }));
 
-      const modulesSnap = await Promise.race([
-        getDocs(query(collection(db, 'courses', course.id, 'modules'), limit(100))),
-        new Promise((_, reject) => setTimeout(() => reject(new Error(`Modules for ${course.id} timed out.`)), 2500))
-      ]);
-      const modules = [];
-      let allLessons = [];
+    onCatalogReady?.(authorizedCourseDocs.map(course => ({
+      ...course,
+      lessons: Array.isArray(course.lessons) ? course.lessons : [],
+      modules: Array.isArray(course.modules) ? course.modules : []
+    })));
+
+    const moduleResults = await Promise.all(moduleRequests);
+    const failedModuleRequest = moduleResults.find(result => result.error);
+    if (failedModuleRequest) throw failedModuleRequest.error;
+    const modulesSnapshots = moduleResults.map(result => result.snapshot);
+    const courses = await Promise.all(authorizedCourseDocs.map(async (course, courseIndex) => {
+      const modulesSnap = modulesSnapshots[courseIndex];
+      const hasAccess = course.accessStatus === 'approved';
       let previewLessonIndex = 0;
       let totalLessonCount = 0;
-
-      for (const moduleDoc of sortByOrder(modulesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })))) {
+      const moduleCatalogs = sortByOrder(modulesSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }))).map(moduleDoc => {
         const moduleData = { ...moduleDoc };
         const catalog = Array.isArray(moduleDoc.lessonCatalog)
           ? sortByOrder(moduleDoc.lessonCatalog.map(normalizeLessonCatalogEntry).filter(Boolean))
@@ -326,29 +396,66 @@ export async function fetchAllCourses({ includeLessons = true } = {}) {
           return { ...lesson, isFreePreview, freePreview: isFreePreview, moduleId: moduleDoc.id, moduleTitle: moduleDoc.title };
         });
         totalLessonCount += lessonMetadata.length;
+        return { moduleData, catalog, lessonMetadata };
+      });
+      const lessonToLoadId = lessonId || (
+        hasAccess
+          ? moduleCatalogs.flatMap(module => module.lessonMetadata)[0]?.id
+          : moduleCatalogs.flatMap(module => module.lessonMetadata).find(lesson => lesson.freePreview)?.id
+      );
+
+      const modules = await Promise.all(moduleCatalogs.map(async ({ moduleData, catalog, lessonMetadata }) => {
         let lessons = lessonMetadata;
-        if (includeLessons && (hasAccess || lessonMetadata.some(lesson => lesson.freePreview) || catalog.length)) {
+        const selectedLesson = lessonMetadata.find(lesson => lesson.id === lessonToLoadId);
+        const loadSelectedLesson = Boolean(
+          includeLessons && courseId && selectedLesson
+          && (hasAccess || selectedLesson.freePreview)
+        );
+        const loadAllLessons = Boolean(includeLessons && !courseId);
+        if (loadSelectedLesson || (loadAllLessons && (hasAccess || lessonMetadata.some(lesson => lesson.freePreview) || catalog.length))) {
           try {
-            const lessonsSnap = await Promise.race([
-              getDocs(query(collection(db, 'courses', course.id, 'modules', moduleDoc.id, 'lessons'), limit(200))),
-              new Promise((_, reject) => setTimeout(() => reject(new Error(`Lessons for ${moduleDoc.id} timed out.`)), 2500))
-            ]);
-            const actualLessons = lessonsSnap.docs.map(snapshot => ({
-              id: snapshot.id,
-              moduleId: moduleDoc.id,
-              moduleTitle: moduleDoc.title,
-              ...snapshot.data(),
-            }));
+            let actualLessons;
+            if (loadSelectedLesson) {
+              const lessonSnapshot = await Promise.race([
+                getDoc(doc(db, 'courses', course.id, 'modules', moduleData.id, 'lessons', selectedLesson.id)),
+                new Promise((_, reject) => setTimeout(() => reject(new Error(`Lesson ${selectedLesson.id} timed out.`)), 2500))
+              ]);
+              actualLessons = lessonSnapshot.exists()
+                ? [{ id: lessonSnapshot.id, moduleId: moduleData.id, moduleTitle: moduleData.title, ...lessonSnapshot.data() }]
+                : [];
+            } else {
+              const lessonsSnap = await Promise.race([
+                getDocs(query(collection(db, 'courses', course.id, 'modules', moduleData.id, 'lessons'), limit(200))),
+                new Promise((_, reject) => setTimeout(() => reject(new Error(`Lessons for ${moduleData.id} timed out.`)), 2500))
+              ]);
+              actualLessons = lessonsSnap.docs.map(snapshot => ({
+                id: snapshot.id,
+                moduleId: moduleData.id,
+                moduleTitle: moduleData.title,
+                ...snapshot.data(),
+              }));
+            }
 
             if (actualLessons.length) {
-              lessons = buildModuleLessonList(moduleDoc, actualLessons, catalog);
+              lessons = buildModuleLessonList(moduleData, actualLessons, catalog);
+            } else if (loadSelectedLesson) {
+              lessons = hasAccess ? lessonMetadata : lessonMetadata.filter(lesson => lesson.freePreview);
             } else if (hasAccess) {
               lessons = lessonMetadata;
             } else {
               lessons = lessonMetadata.filter(lesson => lesson.freePreview).map(lesson => ({ ...lesson }));
             }
           } catch (error) {
-            const previewLessons = lessonMetadata.filter(lesson => lesson.freePreview);
+            const previewLessons = courseId
+              ? lessonMetadata.filter(lesson => lesson.freePreview && lesson.id === selectedLesson?.id)
+              : lessonMetadata.filter(lesson => lesson.freePreview);
+            if (courseId) {
+              lessons = previewLessons;
+              console.warn(`Lesson unavailable for course ${course.id}:`, error.code || error.message);
+              moduleData.lessons = lessons;
+              moduleData.lessonCatalog = lessonMetadata.length ? lessonMetadata : catalog;
+              return moduleData;
+            }
             lessons = await Promise.all(previewLessons.map(async (lesson) => {
               try {
                 const previewSnapshot = await getDoc(doc(
@@ -356,14 +463,15 @@ export async function fetchAllCourses({ includeLessons = true } = {}) {
                   'courses',
                   course.id,
                   'modules',
-                  moduleDoc.id,
+                  moduleData.id,
                   'lessons',
                   lesson.id
                 ));
                 return previewSnapshot.exists()
-                  ? { ...lesson, ...previewSnapshot.data(), id: lesson.id, moduleId: moduleDoc.id, moduleTitle: moduleDoc.title, isFreePreview: true, freePreview: true }
+                  ? { ...lesson, ...previewSnapshot.data(), id: lesson.id, moduleId: moduleData.id, moduleTitle: moduleData.title, isFreePreview: true, freePreview: true }
                   : { ...lesson };
-              } catch {
+              } catch (previewError) {
+                console.warn(`Free preview lesson unavailable for ${course.id}/${lesson.id}:`, previewError.code || previewError.message);
                 return { ...lesson };
               }
             }));
@@ -372,12 +480,11 @@ export async function fetchAllCourses({ includeLessons = true } = {}) {
         }
         moduleData.lessons = lessons;
         moduleData.lessonCatalog = lessonMetadata.length ? lessonMetadata : catalog;
-        modules.push(moduleData);
-        allLessons = allLessons.concat(lessons);
-      }
+        return moduleData;
+      }));
 
       course.modules = modules;
-      course.lessons = allLessons;
+      course.lessons = modules.flatMap(module => module.lessons || []);
       const previewOverrides = PUBLIC_PREVIEW_VIDEO_OVERRIDES[course.id] || {};
       course.lessons = course.lessons.map(lesson => {
         const videoUrl = previewOverrides[lesson.id];
@@ -401,20 +508,15 @@ export async function fetchAllCourses({ includeLessons = true } = {}) {
       return course;
     }));
 
-    if (!includeLessons && !currentUser) writeCourseCatalogCache(courses);
+    if (!includeLessons && !currentUser && !cursor && !courseId) writeCourseCatalogCache(courses);
     return courses;
   };
 
   try {
-    const courses = await loadFromFirestore();
-    return courses;
+    return await loadFromFirestore();
   } catch (error) {
-    console.warn('Course catalog failed to load; using cached fallback:', error.message || error);
-    const fallback = !includeLessons && !currentUser
-      ? readCourseCatalogCache() || getDefaultCourses()
-      : getDefaultCourses();
-    if (!includeLessons && !currentUser) writeCourseCatalogCache(fallback);
-    return fallback;
+    console.error('Course catalog request failed:', error);
+    throw error;
   }
 }
 
@@ -688,6 +790,23 @@ export async function fetchLiveSessions() {
   const sessions = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
   writeSessionCache(LIVE_CACHE_KEY, sessions);
   return sessions;
+}
+
+export async function fetchLiveSessionPage({ pageSize = 12, cursor = null } = {}) {
+  if (!isFirebaseConfigured || !db) return { sessions: [], cursor, hasMore: false };
+  const { collection, getDocs, limit, orderBy, query, startAfter } = await loadFirestore();
+  const constraints = [orderBy('endedAt', 'desc'), ...(cursor ? [startAfter(cursor)] : []), limit(pageSize + 1)];
+  const snapshot = await getDocs(query(collection(db, 'liveSessions'), ...constraints));
+  const pageDocs = snapshot.docs.slice(0, pageSize);
+  return {
+    sessions: pageDocs.map(item => {
+      const session = item.data();
+      const endedAt = session.endedAt?.toDate?.();
+      return { id: item.id, ...session, endedAt: endedAt ? endedAt.toISOString() : session.endedAt };
+    }),
+    cursor: pageDocs.at(-1) || cursor,
+    hasMore: snapshot.docs.length > pageSize,
+  };
 }
 
 export async function createLiveSession(sessionData) {

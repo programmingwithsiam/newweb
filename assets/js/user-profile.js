@@ -1,6 +1,6 @@
 import { auth, db, getAppCheckToken } from './firebase-init.js';
 import { observeAuthState, redirectToAuthPrompt } from './auth.js?v=20261001-auth-flow-1';
-import { fetchAllCourses, fetchUserPayments } from './courses-db.js?v=20261111-remove-python-bangla-1';
+import { fetchAllCourses, fetchUserPayments } from './courses-db.js?v=20261213-smart-content-loading-1';
 
 let currentUser = null;
 let viewingUserId = null;
@@ -125,7 +125,7 @@ async function renderMyCourses(userId) {
       const status = ['approved', 'rejected', 'pending'].includes(payment.status) ? payment.status : 'pending';
       const statusText = status === 'approved' ? 'Active' : status === 'rejected' ? 'Enrollment rejected' : 'Payment verification pending';
       const action = status === 'approved' ? `<a class="my-course-action" href="/course?course=${encodeURIComponent(course.id)}">Continue Course <i class="fa-solid fa-arrow-right"></i></a>` : `<span class="my-course-message">${statusText}</span>`;
-      return `<article class="my-course-card"><img src="${escapeHtml(course.thumbnail || 'assets/images/profile-siam-round.png')}" alt="${escapeHtml(course.title)} thumbnail"><div class="my-course-copy"><span class="my-course-status ${status}">${statusText}</span><h3>${escapeHtml(course.title)}</h3><p>${escapeHtml(course.instructor || 'CodeWithSiam')}</p>${payment.rejectionReason && status === 'rejected' ? `<small>${escapeHtml(payment.rejectionReason)}</small>` : ''}${action}</div></article>`;
+      return `<article class="my-course-card"><img src="${escapeHtml(course.thumbnail || 'assets/images/profile-siam-round.png')}" alt="${escapeHtml(course.title)} thumbnail" loading="lazy" decoding="async"><div class="my-course-copy"><span class="my-course-status ${status}">${statusText}</span><h3>${escapeHtml(course.title)}</h3><p>${escapeHtml(course.instructor || 'CodeWithSiam')}</p>${payment.rejectionReason && status === 'rejected' ? `<small>${escapeHtml(payment.rejectionReason)}</small>` : ''}${action}</div></article>`;
     }).join('');
   } catch (error) {
     list.innerHTML = `<p class="error-message">${escapeHtml(error.message || 'Courses could not be loaded.')}</p>`;
@@ -332,7 +332,7 @@ async function renderUserProfile() {
     userPostsFeed.innerHTML = userPosts.map(post => `
       <article class="post-card" data-post-id="${escapeHtml(post.id)}">
         <div class="post-head">
-          <span class="post-avatar">${post.avatarUrl ? `<img src="${escapeHtml(post.avatarUrl)}" alt="">` : initials(post.authorName)}</span>
+          <span class="post-avatar">${post.avatarUrl ? `<img src="${escapeHtml(post.avatarUrl)}" alt="" loading="lazy" decoding="async">` : initials(post.authorName)}</span>
           <div>
             <strong>${escapeHtml(post.authorName || 'Member')}</strong>
             <time>${relativeTime(post.createdAt)}</time>
@@ -594,7 +594,7 @@ function setupModals() {
         }
         followersList.innerHTML = userProfiles.map(user => `
           <div class="follower-item">
-            <img src="${user.profilePicture || `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23101722' width='100' height='100'/%3E%3Ctext x='50' y='55' font-size='50' text-anchor='middle' fill='%23c9f35b' font-weight='bold'%3E${initials(user.name)}%3C/text%3E%3C/svg%3E`}" alt="${user.name}" class="follower-avatar">
+            <img src="${user.profilePicture || `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23101722' width='100' height='100'/%3E%3Ctext x='50' y='55' font-size='50' text-anchor='middle' fill='%23c9f35b' font-weight='bold'%3E${initials(user.name)}%3C/text%3E%3C/svg%3E`}" alt="${user.name}" class="follower-avatar" loading="lazy" decoding="async">
             <div class="follower-info">
               <a href="user-profile.html?uid=${user.id}" class="follower-name">${escapeHtml(user.name || 'Member')}</a>
               <p class="follower-username">@${escapeHtml(user.username || 'user')}</p>
@@ -625,7 +625,7 @@ function setupModals() {
         }
         followingList.innerHTML = userProfiles.map(user => `
           <div class="follower-item">
-            <img src="${user.profilePicture || `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23101722' width='100' height='100'/%3E%3Ctext x='50' y='55' font-size='50' text-anchor='middle' fill='%23c9f35b' font-weight='bold'%3E${initials(user.name)}%3C/text%3E%3C/svg%3E`}" alt="${user.name}" class="follower-avatar">
+            <img src="${user.profilePicture || `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23101722' width='100' height='100'/%3E%3Ctext x='50' y='55' font-size='50' text-anchor='middle' fill='%23c9f35b' font-weight='bold'%3E${initials(user.name)}%3C/text%3E%3C/svg%3E`}" alt="${user.name}" class="follower-avatar" loading="lazy" decoding="async">
             <div class="follower-info">
               <a href="user-profile.html?uid=${user.id}" class="follower-name">${escapeHtml(user.name || 'Member')}</a>
               <p class="follower-username">@${escapeHtml(user.username || 'user')}</p>

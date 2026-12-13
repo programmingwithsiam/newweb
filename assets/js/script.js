@@ -14,8 +14,8 @@
 // Import all modules
 import { initHeader, initTypedText, initRevealOnScroll, initTiltCards, initMobileMenu, initSkillBars, initHero3dParallax, activateSection } from './ui-effects.js?v=20261206-project-reveal-1';
 import { initStatCounters } from './animations.js';
-import { initCourseDeck, initLiveNotification, initLiveHub, setCurrentSignedInUid, loadCourses, syncCourseRoute, getCurrentCourse, getCourseProgress, getCourseRoute, pushCourseRoute, getCourseStateLabel, getCourseCardMeta, renderPublicCoursePreview, renderPublishedCourseCatalog, renderLanguageExplorer, bindCourseFilters, renderUpcomingCourses, updateHeroMetrics, updateProgressBar } from './page-renderers.js?v=20261111-remove-python-bangla-1';
-import { getLessonVideoSource } from './courses-db.js?v=20261111-remove-python-bangla-1';
+import { initCourseDeck, initLiveNotification, initLiveHub, setCurrentSignedInUid, loadCourses, syncCourseRoute, getCurrentCourse, getCourseProgress, getCourseRoute, pushCourseRoute, getCourseStateLabel, getCourseCardMeta, renderPublicCoursePreview, renderPublishedCourseCatalog, renderLanguageExplorer, bindCourseFilters, renderUpcomingCourses, updateHeroMetrics, updateProgressBar, showCourseCatalogError } from './page-renderers.js?v=20261213-smart-content-loading-1';
+import { getLessonVideoSource } from './courses-db.js?v=20261213-smart-content-loading-1';
 import { initMotionPreferences, getMotionMode } from './motion-preferences.js?v=20261206-full-motion-default-1';
 
 /* =========================================================
@@ -213,12 +213,18 @@ function escapeHtml(value) {
 }
 
 const GITHUB_PROJECTS_USERNAME = 'programmingwithsiam';
-const GITHUB_PROJECTS_API_URL = `https://api.github.com/users/${GITHUB_PROJECTS_USERNAME}/repos?per_page=100&sort=updated`;
-const GITHUB_PROJECTS_CACHE_KEY = 'codewithsiam_github_projects';
+const GITHUB_PROJECTS_PAGE_SIZE = 12;
+const GITHUB_PROJECTS_API_URL = `https://api.github.com/users/${GITHUB_PROJECTS_USERNAME}/repos?per_page=${GITHUB_PROJECTS_PAGE_SIZE}&sort=updated&direction=desc`;
+const GITHUB_PROJECTS_CACHE_KEY = 'codewithsiam_github_projects_v2';
 const GITHUB_PROJECTS_CACHE_TTL = 10 * 60 * 1000;
 const githubProjectDetails = new Map();
 const PROJECT_DETAIL_HASH_PREFIX = '#project/';
 let projectReadmeRequestId = 0;
+let githubProjectPage = 0;
+let githubProjectHasMore = true;
+let githubProjectLoadPromise = null;
+let githubProjectObserver = null;
+let githubProjectsInitialized = false;
 
 const PROJECT_DESCRIPTION_FALLBACKS = {
   'siam-portfolio': 'My personal portfolio website. It introduces me, showcases the projects I have built, and helps visitors get in touch.',
@@ -455,136 +461,196 @@ function showGitHubProjectList() {
   detail.replaceChildren();
 }
 
-function renderProjectRoute() {
+async function renderProjectRoute() {
   const projectName = getProjectDetailName();
   if (!projectName) {
     showGitHubProjectList();
     return;
   }
 
+  while (!githubProjectDetails.has(projectName) && githubProjectHasMore) {
+    const previousPage = githubProjectPage;
+    await loadNextGitHubProjectPage();
+    if (githubProjectPage === previousPage) return;
+  }
   const repo = githubProjectDetails.get(projectName);
   if (repo) renderGitHubProjectDetail(repo);
 }
 
-async function initGitHubProjects() {
+function renderGitHubProjectCards(repos, { append = false } = {}) {
   const grid = document.getElementById('githubProjectsGrid');
   if (!grid) return;
-  window.addEventListener('hashchange', renderProjectRoute);
+  const cards = repos.map((repo, index) => {
+    const name = escapeHtml(repo.name || 'Project');
+    const description = escapeHtml(repo.description || 'Open-source project from Siam\'s GitHub profile.');
+    const projectUrl = `https://github.com/${GITHUB_PROJECTS_USERNAME}/${encodeURIComponent(repo.name)}`;
+    const sourceUrl = `https://github.dev/${GITHUB_PROJECTS_USERNAME}/${encodeURIComponent(repo.name)}`;
+    const tags = Array.isArray(repo.topics) && repo.topics.length ? repo.topics.slice(0, 3) : [repo.language || 'GitHub'];
+    const status = repo.archived ? 'Archived' : 'Public';
 
+    return `<article class="project-card tilt-card" data-project-name="${name}" data-project-url="${projectUrl}"
+        tabindex="0" role="link" aria-label="View details for ${name}">
+        ${renderProjectThumbnail(repo.name, repo.language, githubProjectDetails.size - repos.length + index)}
+        <div class="project-body">
+          <div class="project-tags">${tags.map(tag => `<span class="ptag">${escapeHtml(tag)}</span>`).join('')}</div>
+          <h3>${name}</h3><p>${description}</p>
+          <div class="project-meta"><span class="badge-acc">${status}</span>
+            <span class="badge-lang">${escapeHtml(repo.language || 'Code')}</span>
+            <span class="badge-stars" aria-label="${repo.stargazers_count || 0} stars">★ ${repo.stargazers_count || 0}</span>
+          </div>
+          <div class="project-links"><a href="${projectUrl}" target="_blank" rel="noopener noreferrer" class="btn-sm">GitHub</a>
+            <a href="${sourceUrl}" target="_blank" rel="noopener noreferrer" class="btn-sm btn-ghost">View Source</a></div>
+        </div>
+      </article>`;
+  }).join('');
+
+  grid.querySelectorAll('.project-card-skeleton').forEach(card => card.remove());
+  if (append) grid.insertAdjacentHTML('beforeend', cards);
+  else grid.innerHTML = cards;
+
+  grid.querySelectorAll('.project-card:not([data-project-bound])').forEach(card => {
+    const repo = githubProjectDetails.get(card.dataset.projectName);
+    if (!repo) return;
+    card.dataset.projectBound = 'true';
+    card.addEventListener('click', event => {
+      if (event.target.closest('a')) return;
+      window.location.hash = `${PROJECT_DETAIL_HASH_PREFIX}${encodeURIComponent(repo.name)}`;
+    });
+    card.addEventListener('keydown', event => {
+      if ((event.key === 'Enter' || event.key === ' ') && !event.target.closest('a')) {
+        event.preventDefault();
+        window.location.hash = `${PROJECT_DETAIL_HASH_PREFIX}${encodeURIComponent(repo.name)}`;
+      }
+    });
+  });
+}
+
+function getCachedGitHubProjectPage(page) {
+  const cached = safeStorageGet(GITHUB_PROJECTS_CACHE_KEY);
+  if (!cached || cached.expiresAt <= Date.now()) return null;
+  const pageData = cached.pages?.[page];
+  return pageData && Array.isArray(pageData.repos)
+    ? { repos: pageData.repos, hasMore: pageData.hasMore === true }
+    : null;
+}
+
+async function fetchGitHubProjectPage(page) {
+  const cachedPage = getCachedGitHubProjectPage(page);
+  if (cachedPage) return cachedPage;
+
+  const response = await fetch(`${GITHUB_PROJECTS_API_URL}&page=${page}`, {
+    headers: { Accept: 'application/vnd.github+json' }
+  });
+  if (!response.ok) throw new Error(`GitHub request failed: ${response.status}`);
+
+  const repos = await response.json();
+  const hasMore = /rel="next"/.test(response.headers.get('Link') || '');
+  const cache = safeStorageGet(GITHUB_PROJECTS_CACHE_KEY);
+  const pages = cache && cache.expiresAt > Date.now() ? cache.pages || {} : {};
+  pages[page] = { repos, hasMore };
+  safeStorageSet(GITHUB_PROJECTS_CACHE_KEY, {
+    pages,
+    expiresAt: Date.now() + GITHUB_PROJECTS_CACHE_TTL
+  });
+  return { repos, hasMore };
+}
+
+async function loadNextGitHubProjectPage() {
+  if (githubProjectLoadPromise) return githubProjectLoadPromise;
+  if (!githubProjectHasMore) return;
+
+  const grid = document.getElementById('githubProjectsGrid');
+  const countElement = document.getElementById('githubProjectCount');
+  const loadMore = document.getElementById('githubProjectsLoadMore');
+  const firstPage = githubProjectPage === 0;
+  const nextPage = githubProjectPage + 1;
+  if (loadMore) {
+    loadMore.disabled = true;
+    loadMore.textContent = 'Loading projects…';
+  }
+  if (!firstPage && grid) {
+    grid.insertAdjacentHTML('beforeend', Array.from({ length: 3 }, () =>
+      '<article class="project-card project-card-skeleton" aria-hidden="true"><span></span><i></i><i></i></article>'
+    ).join(''));
+  }
+
+  githubProjectLoadPromise = (async () => {
+    const { repos, hasMore } = await fetchGitHubProjectPage(nextPage);
+    const publicRepos = (Array.isArray(repos) ? repos : [])
+      .filter(repo => !repo.private && !repo.fork && repo.name)
+      .filter(repo => !githubProjectDetails.has(repo.name));
+
+    publicRepos.forEach(repo => githubProjectDetails.set(repo.name, repo));
+    if (publicRepos.length) renderGitHubProjectCards(publicRepos, { append: !firstPage });
+    else if (firstPage && !grid?.querySelector('.project-card')) {
+      grid.innerHTML = '<div class="empty-message">No public projects available yet.</div>';
+    }
+
+    githubProjectPage = nextPage;
+    githubProjectHasMore = hasMore;
+    if (countElement) {
+      countElement.textContent = `${githubProjectDetails.size} projects loaded${hasMore ? ' · scroll for more' : ''}`;
+    }
+    if (loadMore) {
+      loadMore.hidden = !hasMore;
+      loadMore.disabled = false;
+      loadMore.textContent = 'Load more projects';
+    }
+    if (!hasMore) githubProjectObserver?.disconnect();
+    return publicRepos;
+  })().catch(error => {
+    console.error('Failed to load GitHub projects:', error);
+    grid?.querySelectorAll('.project-card-skeleton').forEach(card => card.remove());
+    if (loadMore) {
+      loadMore.hidden = false;
+      loadMore.disabled = false;
+      loadMore.textContent = 'Retry loading projects';
+    }
+    const visibleCount = grid?.querySelectorAll('.project-card').length || 0;
+    if (countElement && visibleCount) countElement.textContent = `${visibleCount} projects · GitHub refresh unavailable`;
+    else if (grid) grid.innerHTML = '<div class="empty-message">GitHub projects could not be loaded right now. Please try again.</div>';
+    return [];
+  }).finally(() => {
+    githubProjectLoadPromise = null;
+  });
+
+  return githubProjectLoadPromise;
+}
+
+function initGitHubProjects() {
+  if (githubProjectsInitialized) return;
+  githubProjectsInitialized = true;
+  const grid = document.getElementById('githubProjectsGrid');
+  const loadMore = document.getElementById('githubProjectsLoadMore');
+  const sentinel = document.getElementById('githubProjectsLoadMoreSentinel');
+  const section = document.getElementById('projects');
+  if (!grid || !section) return;
+
+  window.addEventListener('hashchange', () => { void renderProjectRoute(); });
+  loadMore?.addEventListener('click', () => { void loadNextGitHubProjectPage(); });
   const fallbackCount = grid.querySelectorAll('.project-card').length;
   const countElement = document.getElementById('githubProjectCount');
-  if (fallbackCount) {
-    if (countElement) countElement.textContent = `${fallbackCount} featured projects`;
+  if (countElement && fallbackCount) countElement.textContent = `${fallbackCount} featured projects`;
+
+  if ('IntersectionObserver' in window) {
+    const sectionObserver = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      sectionObserver.disconnect();
+      void loadNextGitHubProjectPage().then(() => renderProjectRoute());
+    }, { rootMargin: '400px 0px' });
+    sectionObserver.observe(section);
+
+    if (sentinel) {
+      githubProjectObserver = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) void loadNextGitHubProjectPage();
+      }, { rootMargin: '300px 0px' });
+      githubProjectObserver.observe(sentinel);
+    }
   } else {
-    grid.innerHTML = '<div class="empty-message">Loading GitHub projects...</div>';
+    void loadNextGitHubProjectPage().then(() => renderProjectRoute());
   }
 
-  try {
-    const cached = safeStorageGet(GITHUB_PROJECTS_CACHE_KEY);
-    let repos = [];
-
-    if (cached && cached.expiresAt > Date.now()) {
-      repos = Array.isArray(cached.data) ? cached.data : [];
-    } else {
-      const response = await fetch(GITHUB_PROJECTS_API_URL, {
-        headers: { Accept: 'application/vnd.github+json' }
-      });
-
-      if (!response.ok) {
-        throw new Error(`GitHub request failed: ${response.status}`);
-      }
-
-      repos = await response.json();
-      safeStorageSet(GITHUB_PROJECTS_CACHE_KEY, {
-        data: repos,
-        expiresAt: Date.now() + GITHUB_PROJECTS_CACHE_TTL
-      });
-    }
-
-    const publicRepos = (Array.isArray(repos) ? repos : [])
-      .filter(repo => !repo.private && !repo.fork && repo.name);
-
-    if (!publicRepos.length) {
-      if (fallbackCount) return;
-      if (countElement) countElement.textContent = 'No public repositories yet';
-      grid.innerHTML = '<div class="empty-message">No public projects available yet.</div>';
-      return;
-    }
-    if (countElement) countElement.textContent = `${publicRepos.length} projects · popular picks first`;
-
-    const byPopularity = [...publicRepos].sort((a, b) =>
-      (b.stargazers_count || 0) - (a.stargazers_count || 0) ||
-      (b.forks_count || 0) - (a.forks_count || 0) ||
-      new Date(b.updated_at || b.pushed_at || 0) - new Date(a.updated_at || a.pushed_at || 0)
-    );
-    const featuredRepos = byPopularity.slice(0, 8);
-    const featuredNames = new Set(featuredRepos.map(repo => repo.name));
-    const remainingRepos = byPopularity.slice(8).sort((a, b) =>
-      new Date(b.updated_at || b.pushed_at || 0) - new Date(a.updated_at || a.pushed_at || 0)
-    );
-    const orderedRepos = [...featuredRepos, ...remainingRepos];
-    orderedRepos.forEach(repo => githubProjectDetails.set(repo.name, repo));
-
-    grid.innerHTML = orderedRepos.map(repo => {
-      const name = escapeHtml(repo.name || 'Project');
-      const description = escapeHtml(repo.description || 'Open-source project from Siam\'s GitHub profile.');
-      const projectUrl = `https://github.com/${GITHUB_PROJECTS_USERNAME}/${encodeURIComponent(repo.name)}`;
-      const sourceUrl = `https://github.dev/${GITHUB_PROJECTS_USERNAME}/${encodeURIComponent(repo.name)}`;
-      const tags = Array.isArray(repo.topics) && repo.topics.length ? repo.topics.slice(0, 3) : [repo.language || 'GitHub'];
-      const status = repo.archived ? 'Archived' : 'Public';
-      const isFeatured = featuredNames.has(repo.name);
-      const projectIndex = orderedRepos.indexOf(repo);
-
-      return `
-        <article class="project-card tilt-card${isFeatured ? ' is-featured' : ''}"
-          data-project-name="${name}"
-          data-project-url="${projectUrl}"
-          tabindex="0"
-          role="link"
-          aria-label="View details for ${name}">
-          ${renderProjectThumbnail(repo.name, repo.language, projectIndex)}
-          <div class="project-body">
-            <div class="project-tags">
-              ${tags.map(tag => `<span class="ptag">${escapeHtml(tag)}</span>`).join('')}
-            </div>
-            <h3>${name}</h3>
-            <p>${description}</p>
-            <div class="project-meta">
-              ${isFeatured ? '<span class="badge-featured">Featured</span>' : ''}
-              <span class="badge-acc">${status}</span>
-              <span class="badge-lang">${escapeHtml(repo.language || 'Code')}</span>
-              <span class="badge-stars" aria-label="${repo.stargazers_count || 0} stars">★ ${repo.stargazers_count || 0}</span>
-            </div>
-          </div>
-        </article>
-      `;
-    }).join('');
-
-    grid.querySelectorAll('.project-card').forEach(card => {
-      const repo = githubProjectDetails.get(card.dataset.projectName);
-      if (!repo) return;
-      card.addEventListener('click', event => {
-        if (event.target.closest('a')) return;
-        window.location.hash = `${PROJECT_DETAIL_HASH_PREFIX}${encodeURIComponent(repo.name)}`;
-      });
-      card.addEventListener('keydown', event => {
-        if ((event.key === 'Enter' || event.key === ' ') && !event.target.closest('a')) {
-          event.preventDefault();
-          window.location.hash = `${PROJECT_DETAIL_HASH_PREFIX}${encodeURIComponent(repo.name)}`;
-        }
-      });
-    });
-    initTiltCards();
-    renderProjectRoute();
-  } catch (error) {
-    console.error('Failed to load GitHub projects:', error);
-    const visibleCount = grid.querySelectorAll('.project-card').length;
-    if (visibleCount) {
-      if (countElement) countElement.textContent = `${visibleCount} projects · GitHub refresh unavailable`;
-      return;
-    }
-    grid.innerHTML = '<div class="empty-message">GitHub projects could not be loaded right now. Please try again in a moment.</div>';
-  }
+  if (getProjectDetailName()) void renderProjectRoute();
 }
 
 function getCoursePercent(course) {
@@ -612,7 +678,7 @@ function saveCourseProgress(progress) {
     const courseId = activeCourse.id;
     const courseProgress = progress[courseId];
     if (courseProgress) {
-      import('./courses-db.js?v=20261111-remove-python-bangla-1')
+      import('./courses-db.js?v=20261213-smart-content-loading-1')
         .then(({ saveUserCourseProgress }) => saveUserCourseProgress(currentSignedInUid, courseId, courseProgress))
         .catch(err => console.error('Cloud progress sync failed:', err));
     }
@@ -1309,14 +1375,29 @@ window.handleAuthStateChange = async function handleAuthStateChange(user) {
   if (currentSignedInUid) {
     try {
       await loadCourses();
-      const { fetchUserProgress } = await import('./courses-db.js?v=20261111-remove-python-bangla-1');
+      updateHeroMetrics();
+      renderPublishedCourseCatalog();
+      renderLanguageExplorer();
+      renderUpcomingCourses();
+      syncCourseRoute();
+      const course = getCurrentCourse();
+      if (course && activeCourse) {
+        document.getElementById('coursePlatform')?.classList.remove('hidden');
+        document.getElementById('courseSignInGate')?.classList.add('hidden');
+        renderCourseDetail(course);
+      }
+    } catch (error) {
+      showCourseCatalogError(error);
+    }
+
+    try {
+      const { fetchUserProgress } = await import('./courses-db.js?v=20261213-smart-content-loading-1');
       const cloudProgress = await fetchUserProgress(currentSignedInUid);
       // Cloud is the source of truth once signed in; merge over local cache.
       const merged = { ...getCourseProgress(), ...cloudProgress };
       localStorage.setItem(COURSE_PROGRESS_KEY, JSON.stringify(merged));
       currentCourseProgress = merged;
       renderPublishedCourseCatalog();
-      syncCourseRoute();
       const course = getCurrentCourse();
       if (course && activeCourse) {
         document.getElementById('coursePlatform')?.classList.remove('hidden');
@@ -1333,9 +1414,10 @@ window.handleAuthStateChange = async function handleAuthStateChange(user) {
       await loadCourses();
       updateHeroMetrics();
       renderPublishedCourseCatalog();
+      renderLanguageExplorer();
       renderUpcomingCourses();
     } catch (error) {
-      console.error('Failed to load public course catalog:', error);
+      showCourseCatalogError(error);
     }
     if (activeCourse) {
       renderPublicCoursePreview(activeCourse);

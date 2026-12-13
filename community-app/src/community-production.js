@@ -15,6 +15,16 @@ const state = {
   reactionModal: null,
   suggestionsRequest: 0,
   feedUnsubscribe: null,
+  feedCursor: null,
+  feedHasMore: false,
+  feedLoadingMore: false,
+  feedPagePromise: null,
+  feedNewestPosts: [],
+  feedOlderPosts: [],
+  savedPostCacheByUid: new Map(),
+  savedPostRequestsByUid: new Map(),
+  reactionCacheByUid: new Map(),
+  reactionRequests: new Map(),
 };
 
 const MODERATION_REACTIONS = ['like', 'love', 'care', 'haha', 'wow', 'sad', 'angry'];
@@ -26,6 +36,7 @@ let youtubeIframeApiPromise;
 let communityVideoId = 0;
 const communityYoutubePlayers = new Set();
 let communityMediaObserver;
+let feedPaginationObserver;
 let communityMessenger;
 
 function restoreCommunityEmbed(container) {
@@ -595,14 +606,33 @@ function mapPost(snapshot) {
 
 async function loadSavedPosts(posts, user) {
   if (!user || !posts.length) return;
-  const { collection, getDocs, limit, query, where } = await modules();
-  const savedQuery = query(
-    collection(db, 'savedPosts'),
-    where('ownerUid', '==', user.uid),
-    limit(20),
-  );
-  const snapshot = await getDocs(savedQuery);
-  const savedIds = new Set(snapshot.docs.map((saved) => saved.data().postId));
+  let savedIds = state.savedPostCacheByUid.get(user.uid);
+  if (!savedIds) {
+    let request = state.savedPostRequestsByUid.get(user.uid);
+    if (!request) {
+      request = (async () => {
+        const { collection, getDocs, limit, query, where } = await modules();
+        const savedQuery = query(
+          collection(db, 'savedPosts'),
+          where('ownerUid', '==', user.uid),
+          limit(20),
+        );
+        const snapshot = await getDocs(savedQuery);
+        return new Set(snapshot.docs.map((saved) => saved.data().postId));
+      })();
+      state.savedPostRequestsByUid.set(user.uid, request);
+    }
+    try {
+      savedIds = await request;
+      if (state.user?.uid !== user.uid) return;
+      state.savedPostCacheByUid.set(user.uid, savedIds);
+    } finally {
+      if (state.savedPostRequestsByUid.get(user.uid) === request) {
+        state.savedPostRequestsByUid.delete(user.uid);
+      }
+    }
+  }
+  if (state.user?.uid !== user.uid) return;
   posts.forEach((post) => {
     post.saved = savedIds.has(post.id);
   });
@@ -611,11 +641,36 @@ async function loadSavedPosts(posts, user) {
 
 async function loadMyReactions(posts, user) {
   if (!user || !posts.length) return;
-  const { doc, getDoc } = await modules();
-  await Promise.all(posts.map(async (post) => {
-    const snapshot = await getDoc(doc(db, 'posts', post.id, 'reactions', user.uid));
-    if (snapshot.exists()) post.my = snapshot.data().type;
-  }));
+  let reactionCache = state.reactionCacheByUid.get(user.uid);
+  if (!reactionCache) {
+    reactionCache = new Map();
+    state.reactionCacheByUid.set(user.uid, reactionCache);
+  }
+  const missing = posts.filter((post) => !reactionCache.has(post.id));
+  if (missing.length) {
+    const { doc, getDoc } = await modules();
+    await Promise.all(missing.map(async (post) => {
+      const requestKey = `${user.uid}:${post.id}`;
+      let request = state.reactionRequests.get(requestKey);
+      if (!request) {
+        request = getDoc(doc(db, 'posts', post.id, 'reactions', user.uid))
+          .then((snapshot) => snapshot.exists() ? snapshot.data().type || null : null);
+        state.reactionRequests.set(requestKey, request);
+      }
+      try {
+        const reaction = await request;
+        if (!state.pendingReactions.has(post.id)) reactionCache.set(post.id, reaction);
+      } finally {
+        if (state.reactionRequests.get(requestKey) === request) {
+          state.reactionRequests.delete(requestKey);
+        }
+      }
+    }));
+  }
+  if (state.user?.uid !== user.uid) return;
+  posts.forEach((post) => {
+    post.my = reactionCache.get(post.id) || null;
+  });
   window.render?.();
 }
 
@@ -711,9 +766,16 @@ function subscribeToFeed() {
   void modules().then(({ collection, limit, onSnapshot, orderBy, query }) => {
     const feed = query(collection(db, 'posts'), orderBy('createdAt', 'desc'), limit(20));
     state.feedUnsubscribe = onSnapshot(feed, (snapshot) => {
-      window.posts = snapshot.docs
+      state.feedCursor = snapshot.docs.at(-1) || null;
+      state.feedHasMore = snapshot.docs.length === 20;
+      state.feedNewestPosts = snapshot.docs
         .map(mapPost)
         .filter((post) => !state.hiddenPosts.has(post.id));
+      const currentIds = new Set(state.feedNewestPosts.map((post) => post.id));
+      window.posts = [
+        ...state.feedNewestPosts,
+        ...state.feedOlderPosts.filter((post) => !currentIds.has(post.id)),
+      ];
       void loadSavedPosts(window.posts, state.user).catch((error) => {
         console.error('Could not load saved Community posts:', error);
       });
@@ -732,6 +794,82 @@ function subscribeToFeed() {
     showError('Community could not be connected. Please refresh and try again.');
     document.querySelector('#main')?.style.setProperty('visibility', 'visible');
   });
+}
+
+async function loadOlderFeedPosts() {
+  if (state.feedPagePromise) return state.feedPagePromise;
+  if (!state.feedHasMore || !state.feedCursor) return;
+  state.feedLoadingMore = true;
+  renderFeedPagination();
+  state.feedPagePromise = (async () => {
+    const { collection, getDocs, limit, orderBy, query, startAfter } = await modules();
+    const snapshot = await getDocs(query(
+      collection(db, 'posts'),
+      orderBy('createdAt', 'desc'),
+      startAfter(state.feedCursor),
+      limit(20),
+    ));
+    if (snapshot.empty) {
+      state.feedHasMore = false;
+      return;
+    }
+
+    state.feedCursor = snapshot.docs.at(-1);
+    state.feedHasMore = snapshot.docs.length === 20;
+    const existingIds = new Set([
+      ...state.feedNewestPosts.map((post) => post.id),
+      ...state.feedOlderPosts.map((post) => post.id),
+    ]);
+    const newPosts = snapshot.docs
+      .map(mapPost)
+      .filter((post) => !state.hiddenPosts.has(post.id) && !existingIds.has(post.id));
+    state.feedOlderPosts.push(...newPosts);
+    window.posts = [...state.feedNewestPosts, ...state.feedOlderPosts];
+    window.render?.();
+    void loadSavedPosts(newPosts, state.user).catch((error) => {
+      console.error('Could not load saved Community posts:', error);
+    });
+    void loadMyReactions(newPosts, state.user).catch((error) => {
+      console.error('Could not load Community reactions:', error);
+    });
+  })().catch((error) => {
+    console.error('Could not load older Community posts:', error);
+    showError('Older Community posts could not be loaded. Please try again.');
+  }).finally(() => {
+    state.feedPagePromise = null;
+    state.feedLoadingMore = false;
+    renderFeedPagination();
+  });
+  return state.feedPagePromise;
+}
+
+function renderFeedPagination() {
+  document.getElementById('communityFeedPagination')?.remove();
+  if (window.tab !== 'home' || !state.feedHasMore) return;
+  const main = document.getElementById('main');
+  if (!main) return;
+  const wrapper = document.createElement('div');
+  wrapper.id = 'communityFeedPagination';
+  wrapper.style.cssText = 'display:grid;justify-items:center;gap:12px;padding:12px 0 24px';
+  const button = document.createElement('button');
+  button.className = 'btn g';
+  button.type = 'button';
+  button.textContent = state.feedLoadingMore ? 'Loading older posts…' : 'Load older posts';
+  button.disabled = state.feedLoadingMore;
+  button.addEventListener('click', () => { void loadOlderFeedPosts(); });
+  const sentinel = document.createElement('span');
+  sentinel.setAttribute('aria-hidden', 'true');
+  sentinel.style.cssText = 'width:100%;height:1px';
+  wrapper.append(button, sentinel);
+  main.append(wrapper);
+
+  feedPaginationObserver?.disconnect();
+  if ('IntersectionObserver' in window) {
+    feedPaginationObserver = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) void loadOlderFeedPosts();
+    }, { rootMargin: '350px 0px' });
+    feedPaginationObserver.observe(sentinel);
+  }
 }
 
 async function loadComments(post) {
@@ -873,6 +1011,12 @@ async function toggleReaction(ref, selectedType, button) {
     const result = await apiRequest('/api/toggle-reaction', user, { postId, type: desiredType });
     post.likeCount = Number(result.likeCount);
     post.my = result.type || null;
+    let reactionCache = state.reactionCacheByUid.get(user.uid);
+    if (!reactionCache) {
+      reactionCache = new Map();
+      state.reactionCacheByUid.set(user.uid, reactionCache);
+    }
+    reactionCache.set(postId, post.my);
     window.render?.();
   } catch (error) {
     console.error('Community reaction failed:', error);
@@ -1316,6 +1460,7 @@ async function toggleSavedPost(post, user) {
     if (savedSnapshot.exists()) {
       await deleteDoc(savedRef);
       post.saved = false;
+      state.savedPostCacheByUid.get(user.uid)?.delete(post.id);
       showError('Post removed from saved items.');
     } else {
       await setDoc(savedRef, {
@@ -1324,6 +1469,7 @@ async function toggleSavedPost(post, user) {
         createdAt: serverTimestamp(),
       });
       post.saved = true;
+      state.savedPostCacheByUid.get(user.uid)?.add(post.id);
       showError('Post saved.');
     }
     window.render?.();
@@ -1828,6 +1974,7 @@ resetPreviewData();
 const renderCommunity = window.render;
 window.render = () => {
   renderCommunity?.();
+  renderFeedPagination();
   observeCommunityMedia();
   if (window.tab === 'home') {
     document.querySelectorAll('#main article.post').forEach((article, index) => {
@@ -1865,6 +2012,12 @@ if (!isFirebaseConfigured) {
     showError('Messenger could not be loaded. Please reload the Community page.');
   });
   observeAuthState((user) => {
+    if (state.user?.uid !== user?.uid) {
+      state.savedPostCacheByUid.clear();
+      state.savedPostRequestsByUid.clear();
+      state.reactionCacheByUid.clear();
+      state.reactionRequests.clear();
+    }
     state.user = user;
     if (communityMessenger) {
       void communityMessenger.setUser(user, state.profile).catch((error) => {

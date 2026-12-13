@@ -58,9 +58,9 @@
   <!-- Styles -->
   <link rel="stylesheet" href="/assets/css/style.css?v=20261120-auth-cleanup-1" />
   <link rel="stylesheet" href="/assets/css/scroll-and-ui.css?v=20261206-full-motion-default-1" />
-  <link rel="stylesheet" href="/assets/css/inspired-ui.css?v=20261212-professional-contact-cards-1" />
+  <link rel="stylesheet" href="/assets/css/inspired-ui.css?v=20261213-open-footer-2" />
   <link rel="stylesheet" href="/assets/css/cinematic-background.css?v=20261206-contact-gap-1" />
-  <link rel="stylesheet" href="/assets/css/chat-widget.css?v=20261206-desktop-chat-layout-2" />
+  <link rel="stylesheet" href="/assets/css/chat-widget.css?v=20261213-responsive-chat-1" />
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
 
@@ -268,58 +268,51 @@
     </section>
 
     <!-- ABOUT -->
-    <section class="section" id="about" data-page="about">
+    <section class="section about-section" id="about" data-page="about">
       <div class="container reveal">
-        <h2 class="section-title">About <span class="accent">Me</span></h2>
+        <p class="about-kicker">ABOUT ME · BANGLADESH</p>
+        <h2 class="section-title about-role">Data Science <span class="accent">Specialist</span></h2>
         <div class="about-grid">
           <div class="about-text">
-            <blockquote class="about-tagline">Still a student. Already building. Always learning.</blockquote>
+            <p class="about-lead">
+              I’m a Data Science Specialist from Bangladesh, passionate about data science, machine learning,
+              artificial intelligence, Python, and full-stack web development. I enjoy learning new technologies
+              and turning ideas into practical software solutions.
+            </p>
             <p>
-              I’m a <strong>Data Science and Machine Learning Developer from Bangladesh</strong> with a strong interest
-              in Python, AI, Web Development, and virtualization.
+              I pick up challenging concepts quickly, adapt as tools evolve, and solve problems analytically—breaking
+              them into clear steps and testing ideas against real needs.
             </p>
-            <p style="margin-top: 14px">
-              Alongside Data Science and Machine Learning, I enjoy solving real-world problems and turning ideas into
-              real projects. I build websites, develop software projects, and use AI tools to work faster and smarter
-              while staying focused on the fundamentals. I also create <strong>free coding tutorials on YouTube</strong>
-              and share practical learning resources through my website for people who want to learn properly. I’m also
-              exploring how virtual machines and containers create isolated, portable environments.
-            </p>
-            <p style="margin-top: 14px">
-              My main goal is to become a <strong>skilled Data Scientist and Machine Learning Engineer</strong> and
-              build software and AI-powered solutions that are genuinely useful in the real world.
-            </p>
-            <div class="about-stats">
+            <div class="about-stats" aria-label="How I work">
               <div class="stat-item">
-                <span class="stat-num">Data</span>
-                <p>Core focus</p>
+                <span class="about-stat-value">Learn quickly</span>
+                <p>Understand new concepts</p>
               </div>
               <div class="stat-item">
-                <span class="stat-num">ML</span>
-                <p>Career path</p>
+                <span class="about-stat-value">Adapt</span>
+                <p>Keep pace with new tools</p>
               </div>
               <div class="stat-item">
-                <span class="stat-num">Build</span>
-                <p>Learning by doing</p>
+                <span class="about-stat-value">Analyze</span>
+                <p>Find practical solutions</p>
               </div>
             </div>
           </div>
-          <div class="about-tags" role="group" aria-label="Skills and tools">
-            <p class="about-tags-label"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Skills &amp; tools</p>
-            <span class="tag">Python</span>
-            <span class="tag">Machine Learning</span>
-            <span class="tag">TensorFlow</span>
-            <span class="tag">PyTorch</span>
-            <span class="tag">scikit-learn</span>
-            <span class="tag">Pandas</span>
-            <span class="tag">NumPy</span>
-            <span class="tag">OpenCV</span>
-            <span class="tag">Keras</span>
-            <span class="tag">FastAPI</span>
-            <span class="tag">SQL</span>
-            <span class="tag">GitHub</span>
-            <span class="tag">Jupyter</span>
-            <span class="tag">Computer Vision</span>
+          <div class="about-focus">
+            <p class="about-focus-label">AREAS OF FOCUS</p>
+            <div class="about-tags" role="list" aria-label="Areas of focus and tools">
+              <span class="tag" role="listitem">Data Science</span>
+              <span class="tag" role="listitem">Machine Learning</span>
+              <span class="tag" role="listitem">Artificial Intelligence</span>
+              <span class="tag" role="listitem">Python</span>
+              <span class="tag" role="listitem">Full-Stack Development</span>
+              <span class="tag" role="listitem">TensorFlow</span>
+              <span class="tag" role="listitem">PyTorch</span>
+              <span class="tag" role="listitem">scikit-learn</span>
+              <span class="tag" role="listitem">Pandas &amp; NumPy</span>
+              <span class="tag" role="listitem">Computer Vision</span>
+              <span class="tag" role="listitem">FastAPI &amp; SQL</span>
+            </div>
           </div>
         </div>
       </div>
@@ -754,6 +747,12 @@
             </div>
           </div>
         </div>
+        <div class="projects-load-more-wrap">
+          <button type="button" class="btn btn-outline projects-load-more" id="githubProjectsLoadMore" hidden>
+            Load more projects
+          </button>
+          <span id="githubProjectsLoadMoreSentinel" aria-hidden="true"></span>
+        </div>
         </div>
         <div id="githubProjectDetail" class="github-project-detail" hidden aria-live="polite"></div>
       </div>
@@ -847,78 +846,194 @@
             <button type="button" class="course-catalog-tab" data-course-filter="paid">Paid Courses</button>
           </div>
         </div>
-        <div id="languageExplorer" class="language-explorer" aria-label="Programming languages"></div>
-        <div id="publishedCourseCatalog" class="course-catalog" aria-label="Published courses"></div>
+        <div id="courseLoadingState" class="course-catalog course-catalog-skeleton" role="status"
+          aria-live="polite" aria-label="Loading courses">
+          <div class="lms-course-card lms-course-skeleton-card" aria-hidden="true">
+            <div class="lms-course-thumbnail lms-course-skeleton-thumbnail">
+              <span class="lms-course-skeleton-badge"></span>
+              <span class="lms-course-skeleton-badge price"></span>
+            </div>
+            <div class="lms-course-body">
+              <span class="lms-course-skeleton-line title"></span>
+              <div class="lms-course-meta-row">
+                <span class="lms-course-skeleton-chip"></span>
+                <span class="lms-course-skeleton-chip short"></span>
+                <span class="lms-course-skeleton-chip instructor"></span>
+                <span class="lms-course-skeleton-chip short"></span>
+              </div>
+              <span class="lms-course-skeleton-summary">
+                <span class="lms-course-skeleton-line"></span>
+                <span class="lms-course-skeleton-line short"></span>
+              </span>
+              <div class="lms-course-progress">
+                <span class="lms-course-progress-track"><span class="lms-course-skeleton-progress"></span></span>
+                <span class="lms-course-percent">
+                  <span class="lms-course-skeleton-percent"></span>
+                  <small>COMPLETE</small>
+                </span>
+              </div>
+              <span class="lms-course-view"><span class="lms-course-skeleton-button"></span></span>
+            </div>
+          </div>
+          <div class="lms-course-card lms-course-skeleton-card" aria-hidden="true">
+            <div class="lms-course-thumbnail lms-course-skeleton-thumbnail">
+              <span class="lms-course-skeleton-badge"></span>
+              <span class="lms-course-skeleton-badge price"></span>
+            </div>
+            <div class="lms-course-body">
+              <span class="lms-course-skeleton-line title"></span>
+              <div class="lms-course-meta-row">
+                <span class="lms-course-skeleton-chip medium"></span>
+                <span class="lms-course-skeleton-chip short"></span>
+                <span class="lms-course-skeleton-chip instructor"></span>
+                <span class="lms-course-skeleton-chip short"></span>
+              </div>
+              <span class="lms-course-skeleton-summary">
+                <span class="lms-course-skeleton-line"></span>
+                <span class="lms-course-skeleton-line short"></span>
+              </span>
+              <div class="lms-course-progress">
+                <span class="lms-course-progress-track"><span class="lms-course-skeleton-progress"></span></span>
+                <span class="lms-course-percent">
+                  <span class="lms-course-skeleton-percent"></span>
+                  <small>COMPLETE</small>
+                </span>
+              </div>
+              <span class="lms-course-view"><span class="lms-course-skeleton-button"></span></span>
+            </div>
+          </div>
+          <div class="lms-course-card lms-course-skeleton-card" aria-hidden="true">
+            <div class="lms-course-thumbnail lms-course-skeleton-thumbnail">
+              <span class="lms-course-skeleton-badge"></span>
+              <span class="lms-course-skeleton-badge price"></span>
+            </div>
+            <div class="lms-course-body">
+              <span class="lms-course-skeleton-line title"></span>
+              <div class="lms-course-meta-row">
+                <span class="lms-course-skeleton-chip medium"></span>
+                <span class="lms-course-skeleton-chip"></span>
+                <span class="lms-course-skeleton-chip instructor"></span>
+                <span class="lms-course-skeleton-chip short"></span>
+              </div>
+              <span class="lms-course-skeleton-summary">
+                <span class="lms-course-skeleton-line"></span>
+                <span class="lms-course-skeleton-line short"></span>
+              </span>
+              <div class="lms-course-progress">
+                <span class="lms-course-progress-track"><span class="lms-course-skeleton-progress"></span></span>
+                <span class="lms-course-percent">
+                  <span class="lms-course-skeleton-percent"></span>
+                  <small>COMPLETE</small>
+                </span>
+              </div>
+              <span class="lms-course-view"><span class="lms-course-skeleton-button"></span></span>
+            </div>
+          </div>
+        </div>
+        <div id="publishedCourseCatalog" class="course-catalog" aria-label="Published courses" aria-busy="true"
+          hidden></div>
+        <div class="course-catalog-pagination">
+          <button type="button" class="btn btn-outline" id="courseCatalogLoadMore" hidden>
+            Load more courses
+          </button>
+          <span id="courseCatalogLoadMoreSentinel" aria-hidden="true" hidden></span>
+        </div>
+        <div id="courseErrorState" class="empty-state course-catalog-state hidden" role="alert">
+          <h3>Courses are temporarily unavailable</h3>
+          <p>We couldn’t load the course catalog. Check your connection and try again.</p>
+          <button type="button" class="btn btn-primary" id="courseRetryBtn">Retry</button>
+        </div>
 
         <!-- COURSE PLATFORM -->
         <div id="coursePlatform" class="course-platform hidden">
-          <div class="course-overview-meta">
-
-            <span>
-              <i class="fa-solid fa-user"></i>
-              <span id="courseOverviewInstructor">
-                CodeWithSiam
-              </span>
-            </span>
-
-            <span>
-              <i class="fa-solid fa-play"></i>
-              <span id="courseOverviewLessons">
-                0 Lessons
-              </span>
-            </span>
-
-            <span>
-              <i class="fa-solid fa-clock"></i>
-              <span id="courseOverviewDuration">
-                0 min
-              </span>
-            </span>
-
-          </div>
-
-          <div class="course-payment-panel">
-            <div>
-              <p class="eyebrow">ENROLLMENT</p>
-              <strong id="courseOverviewPrice">Free</strong>
-              <span>Manual payment verification</span>
-            </div>
-            <div class="course-payment-methods">
-              <a id="courseOverviewBkashLink" href="tel:01644171751"><i class="fa-solid fa-mobile-screen-button"></i>
-                bKash <b id="courseOverviewBkash">01644171751</b></a>
-              <a id="courseOverviewRocketLink" href="tel:01644171751"><i class="fa-solid fa-mobile-screen-button"></i>
-                Rocket <b id="courseOverviewRocket">01644171751</b></a>
-              <a id="courseOverviewBankLink" href="#contact"><i class="fa-solid fa-building-columns"></i> Bank <b
-                  id="courseOverviewBank">Contact for bank
-                  details</b></a>
-            </div>
-          </div>
-
-
-          <!-- PROGRESS -->
-          <div class="course-overview-progress">
-
-            <div class="course-overview-progress-head">
-
-              <span>
-                Course Progress
-              </span>
-
-              <strong id="courseOverviewProgressText">
-                0% Complete
-              </strong>
-
+          <section class="course-overview-card">
+            <div class="course-overview-thumbnail">
+              <img id="courseOverviewThumbnail" src="" alt="Course thumbnail">
             </div>
 
+            <div class="course-overview-start">
+              <p class="eyebrow">CONTINUE LEARNING</p>
+              <h3 id="courseOverviewNextLesson">Choose a lesson</h3>
+              <button type="button" class="btn btn-primary" id="courseOverviewStartBtn">
+                <i class="fa-solid fa-play"></i>
+                Start Lesson
+              </button>
+            </div>
 
-            <div class="progress-track">
+            <div class="course-overview-content">
+              <p class="eyebrow">CURRENT COURSE</p>
+              <h2 id="courseOverviewTitle">Course Title</h2>
+              <p id="courseOverviewDescription" class="course-overview-description">Course description</p>
 
-              <div id="courseOverviewProgressBar" class="progress-fill" style="width:0%">
+              <div class="course-overview-meta">
+
+                <span>
+                  <i class="fa-solid fa-user"></i>
+                  <span id="courseOverviewInstructor">
+                    CodeWithSiam
+                  </span>
+                </span>
+
+                <span>
+                  <i class="fa-solid fa-play"></i>
+                  <span id="courseOverviewLessons">
+                    0 Lessons
+                  </span>
+                </span>
+
+                <span>
+                  <i class="fa-solid fa-clock"></i>
+                  <span id="courseOverviewDuration">
+                    0 min
+                  </span>
+                </span>
+
               </div>
 
-            </div>
+              <div class="course-payment-panel">
+                <div>
+                  <p class="eyebrow">ENROLLMENT</p>
+                  <strong id="courseOverviewPrice">Free</strong>
+                  <span>Manual payment verification</span>
+                </div>
+                <div class="course-payment-methods">
+                  <a id="courseOverviewBkashLink" href="tel:01644171751"><i
+                      class="fa-solid fa-mobile-screen-button"></i>
+                    bKash <b id="courseOverviewBkash">01644171751</b></a>
+                  <a id="courseOverviewRocketLink" href="tel:01644171751"><i
+                      class="fa-solid fa-mobile-screen-button"></i>
+                    Rocket <b id="courseOverviewRocket">01644171751</b></a>
+                  <a id="courseOverviewBankLink" href="#contact"><i class="fa-solid fa-building-columns"></i> Bank <b
+                      id="courseOverviewBank">Contact for bank details</b></a>
+                </div>
+              </div>
 
-          </div>
+
+              <div class="course-overview-progress">
+
+                <div class="course-overview-progress-head">
+
+                  <span>
+                    Course Progress
+                  </span>
+
+                  <strong id="courseOverviewProgressText">
+                    0% Complete
+                  </strong>
+
+                </div>
+
+
+                <div class="progress-track">
+
+                  <div id="courseOverviewProgressBar" class="progress-fill" style="width:0%">
+                  </div>
+
+                </div>
+
+              </div>
+            </div>
+          </section>
 
         </div>
 
@@ -1196,14 +1311,12 @@
 
 
   <!-- EMPTY COURSE -->
-  <div id="courseEmptyState" class="empty-state hidden">
+  <div id="courseEmptyState" class="empty-state hidden" role="status">
 
-    <h3>
-      No published courses yet
-    </h3>
+    <h3>No Courses Available</h3>
 
     <p>
-      Upload your first course from the admin page.
+      Please check back soon for new learning opportunities.
     </p>
 
   </div>
@@ -1242,7 +1355,12 @@
     <div class="container reveal">
       <div class="community-portal">
         <div class="community-portal-copy">
-          <p class="community-portal-kicker">LEARN TOGETHER</p>
+          <div class="community-portal-heading">
+            <span class="community-portal-mark" aria-hidden="true">
+              <i class="fa-solid fa-people-group"></i>
+            </span>
+            <p class="community-portal-kicker">LEARN TOGETHER</p>
+          </div>
           <h2 class="section-title">CodeWithSiam <span class="accent">Community</span></h2>
           <p class="section-sub">Share your projects, meet other learners, and grow together with the CodeWithSiam community.</p>
         </div>
@@ -1365,11 +1483,12 @@
     </header>
     <div class="cws-chat-messages" id="cws-chat-messages" role="log" aria-live="polite" aria-relevant="additions">
       <div class="cws-message cws-message-assistant">
-        <p class="cws-bubble">Assalamu alaikum! Ask me anything in Bangla, English, or Banglish. I can help with general questions or tell you about Siam’s Python and AI projects.</p>
+        <p class="cws-bubble">Assalamu alaikum! Ask me in Bangla, English, or Banglish. I can answer general questions and tell you about Siam’s background, skills, courses, and projects.</p>
       </div>
     </div>
     <div class="cws-chat-suggestions" aria-label="Suggested questions">
       <button type="button" class="cws-suggestion" data-question="What can you help me with?">What can you do?</button>
+      <button type="button" class="cws-suggestion" data-question="Tell me about Siam.">About Siam</button>
       <button type="button" class="cws-suggestion" data-question="Explain artificial intelligence in simple terms.">Explain AI simply</button>
       <button type="button" class="cws-suggestion" data-question="What projects has Siam built?">Siam's projects</button>
       <button type="button" class="cws-suggestion" data-question="What are Siam's Python skills?">Python skills</button>
@@ -1391,18 +1510,18 @@
   </button>
 
   <div class="container reveal">
-    <footer>
-      <p>
-        Designed & built by
-        <span class="accent">Siam</span> &copy; 2026
-      </p>
-      <p class="footer-sub">Made with Python 🐍 &amp; passion for AI</p>
+    <footer class="portfolio-footer">
+      <div class="portfolio-footer-copy">
+        <p class="portfolio-footer-brand">CodeWith<span>Siam</span></p>
+        <p class="footer-sub">Learning, building, and sharing what I discover in Python, data science, and AI.</p>
+      </div>
+      <p class="portfolio-footer-copyright">Designed &amp; built by Siam <span aria-hidden="true">·</span> &copy; 2026</p>
     </footer>
   </div>
   <!-- /siteRoot -->
   </div>
 
-  <script type="module" src="/assets/js/script.js?v=20261212-project-fallback-1"></script>
+  <script type="module" src="/assets/js/script.js?v=20261213-smart-content-loading-1"></script>
   <script type="module" src="/assets/js/auth-app.js?v=20261120-google-only-auth-1"></script>
 </body>
 

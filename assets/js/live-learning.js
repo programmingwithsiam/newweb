@@ -1,4 +1,4 @@
-import { fetchLiveSettings, fetchLiveSessions, extractYoutubeId } from './courses-db.js?v=20261111-remove-python-bangla-1';
+import { fetchLiveSettings, fetchLiveSessions, extractYoutubeId } from './courses-db.js?v=20261213-smart-content-loading-1';
 import { observeAuthState, signInWithGoogle } from './auth.js';
 import { auth, db } from './firebase-init.js';
 

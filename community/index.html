@@ -887,7 +887,7 @@ html[data-theme="dark"] .layout > aside > .card{
 <link rel="stylesheet" href="/assets/css/scroll-and-ui.css?v=20261127-fullsite-background-1">
 <link rel="stylesheet" href="/assets/css/cinematic-background.css?v=20261203-background-polish-1">
   <style>#main{visibility:hidden}</style>
-  <script type="module" crossorigin src="/community/assets/index-C53wet3I.js"></script>
+  <script type="module" crossorigin src="/community/assets/index-D7NxcDgO.js"></script>
   <link rel="modulepreload" crossorigin href="/community/assets/preload-helper-h8mORISn.js">
 </head><body data-cinematic-background>
 <div class="cinematic-background-layer" aria-hidden="true">
@@ -922,7 +922,7 @@ function embedUrl(v){var u=v.url,m;
 if(v.p==='yt'){m=u.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{3,})/);return m?'https://www.youtube-nocookie.com/embed/'+m[1]+'?autoplay=1&rel=0':null}
 if(v.p==='ig'){m=u.match(/instagram\.com\/(reel|reels|p|tv)\/([\w-]+)/);return m?'https://www.instagram.com/'+(m[1]==='reels'?'reel':m[1])+'/'+m[2]+'/embed':null}
 if(v.p==='fb')return 'https://www.facebook.com/plugins/video.php?href='+encodeURIComponent(u)+'&show_text=false&autoplay=true';return null}
-function vid(v){if(v.p==='file')return '<video class="vf" src="'+v.url+'" controls playsinline preload="metadata"></video>';
+function vid(v){if(v.p==='file')return '<video class="vf" src="'+v.url+'" controls playsinline preload="none"></video>';
 var fbReel=v.p==='fb'&&/(?:facebook\.com\/(?:reel|reels|share\/r)\/|fb\.watch\/)/i.test(v.url);
 return '<div class="vid '+v.p+(fbReel?' fb-reel':'')+'" data-play="1" data-pp="'+v.p+'" data-url="'+esc(v.url)+'" role="button" tabindex="0" aria-label="Play video"><span class="bd">'+PN[v.p]+'</span><span class="pl">▶</span>'+(v.p==='yt'?'':'<a class="op" href="'+esc(v.url)+'" target="_blank" rel="noopener">Open on '+PN[v.p]+'</a>')+'</div>'}
 function art(a,b,t){return 'data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500"><defs><linearGradient id="g"><stop offset="0" stop-color="'+a+'"/><stop offset="1" stop-color="'+b+'"/></linearGradient></defs><rect width="800" height="500" fill="url(#g)"/><text x="400" y="270" font-size="56" font-family="sans-serif" font-weight="700" fill="#fff" text-anchor="middle">'+t+'</text></svg>')}
@@ -978,7 +978,7 @@ function phH(p){var t=String(p.time).replace(/ (h|d|min)$/,'$1');
 return '<div class="ph"><div class="pav" data-u="'+esc(p.by)+'">'+av(p.by)+'</div><div class="pmeta"><div class="pn1"><b data-u="'+esc(p.by)+'">'+esc(p.by)+'</b>'+(p.by==='Siam'?'<span class="adm">Admin</span>':'')+(p.feel?' <span class="fl">is feeling '+esc(p.feel)+'</span>':'')+'</div><div class="pn2"><span>'+esc(t)+'</span><span aria-hidden="true">·</span>'+audI(p.aud)+'</div></div>'
 +'<button class="more" data-more="'+p.id+'" aria-label="More options" aria-expanded="'+!!p.menu+'">'+OI_DOTS+'</button>'
 +(p.menu?'<div class="menu"><button data-mn="save:'+p.id+'">'+OI_BM+(p.saved?' Unsave post':' Save post')+'</button><button data-mn="copy:'+p.id+'">'+OI_LN+' Copy link</button>'+(window.communityUid&&p.authorUid===window.communityUid?'<button data-mn="edit:'+p.id+'">Edit post</button><button class="dng" data-mn="del:'+p.id+'">'+OI_TR+' Delete post</button>':'<button data-mn="hide:'+p.id+'">'+OI_X+' Hide post</button>')+'</div>':'')+'</div>'}
-function postH(p){var m=p.img?'<img class="m" src="'+p.img+'" alt="Post image">':p.vid?vid(p.vid):'',tot=total(p),cc=ccount(p),who=p.my?(tot>1?'You and '+(tot-1)+' others':'You'):tot;
+function postH(p){var m=p.img?'<img class="m" src="'+p.img+'" alt="Post image" loading="lazy" decoding="async">':p.vid?vid(p.vid):'',tot=total(p),cc=ccount(p),who=p.my?(tot>1?'You and '+(tot-1)+' others':'You'):tot;
 return '<article class="card post">'+phH(p)+(p.txt?(p.bg?'<div class="pt big" style="background:linear-gradient(160deg,'+p.bg+')">'+esc(p.txt)+'</div>':'<div class="pt">'+esc(p.txt)+'</div>'):'')+m
 +'<div class="stats"><span>'+(tot?'<button class="rl'+(('p:'+p.id)===lastR?' pop':'')+'" data-rm="p:'+p.id+'"><span class="rs">'+rsum(p)+'</span><span class="cnt">'+who+'</span></button>':'')+'</span><span>'+(cc?'<button class="rl" data-tc="'+p.id+'">'+cc+' comment'+(cc>1?'s':'')+'</button>':'')+'</span></div>'
 +'<div class="pa">'+rbtn('p:'+p.id,p)+'<button data-tc="'+p.id+'">'+OI_CM+' Comment</button><button data-sh="1">'+OI_SH+' Share</button></div>'+(p.open?cmsH(p):'')+'</article>'}
@@ -1351,7 +1351,7 @@ ms.forEach(function(m,i){
    var r=msgById(c,m.replyTo);
    rl='<span class="cwm-rl">'+IC.reply+(mine?'You replied to '+(r&&r.from===me?'yourself':esc(r?uname(r.from):'a message')):esc(uname(m.from))+' replied to '+(r&&r.from===me?'you':esc(r?uname(r.from):'a message')))+'</span>';
    q='<button class="cwm-q" data-ma="jump:'+esc(m.replyTo)+'" aria-label="Go to original message"><b>'+(r?(r.from===me?'You':esc(uname(r.from))):'Message')+'</b><span>'+esc(r?snip(r):'Original message unavailable')+'</span></button>'}
-  if(m.img)b+='<div class="cwm-b img"><img src="'+esc(m.img)+'" alt="Photo sent in chat"></div>';
+  if(m.img)b+='<div class="cwm-b img"><img src="'+esc(m.img)+'" alt="Photo sent in chat" loading="lazy" decoding="async"></div>';
   if(m.t)b+='<div class="cwm-b">'+esc(m.t)+(mine?'<span class="cwm-tk">'+(m.edited?'Edited ':'')+hm(m.ts)+st(m,c)+'</span>':'')+'</div>'}
  var rxh='',pk='';
  if(m.rx&&!m.deleted){var ks=Object.keys(m.rx).filter(function(e){return m.rx[e]&&m.rx[e].length});if(ks.length)rxh='<span class="cwm-rxs">'+ks.map(function(e){var u=m.rx[e],mi=u.indexOf(me)>-1,nm=u.map(function(x){return uname(x)}).join(', ');return '<button class="cwm-rxc'+(mi?' mine':'')+'" data-ma="react:'+id+'|'+e+'" aria-label="'+e+' reaction by '+esc(nm)+'" title="'+esc(nm)+'">'+e+(u.length>1?'<i>'+u.length+'</i>':'')+'</button>'}).join('')+'</span>'}

@@ -1,4 +1,4 @@
-import { fetchAllCourses, saveUserCourseProgress, createPaymentSubmission, createFreeCourseEnrollmentRequest, uploadPaymentScreenshot, updatePaymentScreenshot, fetchUserPayments, getLessonVideoSource } from './courses-db.js?v=20261120-free-enrollment-request-1';
+import { fetchAllCourses, saveUserCourseProgress, createPaymentSubmission, createFreeCourseEnrollmentRequest, uploadPaymentScreenshot, updatePaymentScreenshot, fetchUserPayments, getLessonVideoSource } from './courses-db.js?v=20261213-smart-content-loading-1';
 import { observeAuthState, redirectToAuthPrompt } from './auth.js?v=20261001-auth-flow-1';
 
 const progressKey = 'siam_portfolio_course_progress';
@@ -1860,9 +1860,23 @@ async function complete() {
   if (next) go(next.id); else render();
 }
 async function load(generation = authLoadGeneration) {
-  const all = await withTimeout(fetchAllCourses({ includeLessons: true }));
+  const requestedCourseId = courseId || 'python-for-beginners-bangla';
+  let all = await withTimeout(fetchAllCourses({
+    includeLessons: true,
+    courseId: requestedCourseId,
+    lessonId: selectedLessonId
+  }));
+  if (!all.length && requestedCourseId !== 'python-for-beginners-bangla') {
+    all = await withTimeout(fetchAllCourses({
+      includeLessons: true,
+      courseId: 'python-for-beginners-bangla',
+      lessonId: selectedLessonId
+    }));
+  }
+  if (!all.length && !courseId) {
+    all = await withTimeout(fetchAllCourses({ includeLessons: true, pageSize: 1 }));
+  }
   if (generation !== authLoadGeneration) return;
-  const requestedCourseId = courseId || null;
   course = all.find(item => item.id === requestedCourseId)
     || all.find(item => item.id === 'python-for-beginners-bangla')
     || all[0] || null;
@@ -1883,7 +1897,7 @@ async function load(generation = authLoadGeneration) {
   $('learningLogin').classList.add('hidden');
   progress = getLocalProgress();
   if (user) {
-    const cloud = (await import('./courses-db.js')).fetchUserProgress;
+    const cloud = (await import('./courses-db.js?v=20261213-smart-content-loading-1')).fetchUserProgress;
     const cloudProgress = await cloud(user.uid).catch(() => ({}));
     if (generation !== authLoadGeneration) return;
     progress = { ...progress, ...cloudProgress };

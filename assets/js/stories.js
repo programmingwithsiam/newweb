@@ -1,4 +1,4 @@
-import { getActiveStories, addStoryView, renderStoryViewer, createStory, uploadStoryImage, setStoryReaction, watchStoryReactions } from './story-manager.js?v=20261108-story-reactions-1';
+import { getActiveStories, addStoryView, renderStoryViewer, createStory, uploadStoryImage, setStoryReaction, watchStoryReactions } from './story-manager.js?v=20261213-lazy-loading-1';
 import { auth } from './firebase-init.js';
 import { redirectToAuthPrompt } from './auth.js';
 

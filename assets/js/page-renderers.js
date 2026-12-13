@@ -7,6 +7,7 @@
 
 // State management
 const COURSE_PROGRESS_KEY = 'siam_portfolio_course_progress';
+const COURSE_CATALOG_PAGE_SIZE = 12;
 let cachedCourses = [];
 let coursePlatformInitialized = false;
 let selectedCourseId = null;
@@ -20,10 +21,27 @@ let activeLessonNotes = '';
 let collapsedModules = new Set();
 let currentSignedInUid = null;
 let lessonPlayerVisible = false;
+let courseLoadPromise = null;
+let courseLoadUid = null;
+let courseCatalogHasLoaded = false;
+let courseCatalogCursor = null;
+let courseCatalogHasMore = false;
+let courseCatalogNextPagePromise = null;
+let courseCatalogLoadingMore = false;
+let courseCatalogPaginationObserver = null;
+let courseCatalogPaginationBound = false;
 
 // Export state getters
 export function getCurrentSignedInUid() { return currentSignedInUid; }
-export function setCurrentSignedInUid(uid) { currentSignedInUid = uid; }
+export function setCurrentSignedInUid(uid) {
+  if (currentSignedInUid === uid) return;
+  currentSignedInUid = uid;
+  cachedCourses = [];
+  courseCatalogHasLoaded = false;
+  courseCatalogCursor = null;
+  courseCatalogHasMore = false;
+  updateCoursePaginationControls();
+}
 export function getActiveCourse() { return activeCourse; }
 export function setActiveCourse(course) { activeCourse = course; }
 export function getLessonPlayerVisible() { return lessonPlayerVisible; }
@@ -48,7 +66,7 @@ function saveCourseProgress(progress) {
     const courseId = activeCourse.id;
     const courseProgress = progress[courseId];
     if (courseProgress) {
-      import('./courses-db.js?v=20261111-remove-python-bangla-1')
+      import('./courses-db.js?v=20261213-smart-content-loading-1')
         .then(({ saveUserCourseProgress }) => saveUserCourseProgress(currentSignedInUid, courseId, courseProgress))
         .catch(err => console.error('Cloud progress sync failed:', err));
     }
@@ -138,15 +156,172 @@ function normalizeCourse(course) {
   };
 }
 
-export async function loadCourses() {
-  try {
-    const { fetchAllCourses } = await import('./courses-db.js?v=20261111-remove-python-bangla-1');
-    const courses = await fetchAllCourses({ includeLessons: false });
-    cachedCourses = courses.map(normalizeCourse);
-  } catch (error) {
-    console.error('loadCourses() failed:', error);
-    const { getDefaultCourses } = await import('./courses-db.js?v=20261111-remove-python-bangla-1');
-    cachedCourses = getDefaultCourses().map(normalizeCourse);
+export function loadCourses({ forceRefresh = false } = {}) {
+  const requestUid = currentSignedInUid;
+  if (courseLoadPromise && courseLoadUid === requestUid) return courseLoadPromise;
+
+  const request = (async () => {
+    const { fetchAllCourses } = await import('./courses-db.js?v=20261213-smart-content-loading-1');
+    const courses = await fetchAllCourses({
+      includeLessons: false,
+      forceRefresh,
+      pageSize: COURSE_CATALOG_PAGE_SIZE,
+      onPageInfo: pageInfo => {
+        if (requestUid !== currentSignedInUid) return;
+        courseCatalogCursor = pageInfo.cursor;
+        courseCatalogHasMore = pageInfo.hasMore;
+        updateCoursePaginationControls();
+      },
+      onCatalogReady: initialCourses => {
+        if (requestUid !== currentSignedInUid || courseCatalogHasLoaded) return;
+        cachedCourses = initialCourses.map(normalizeCourse);
+        courseCatalogHasLoaded = true;
+        updateHeroMetrics();
+        renderPublishedCourseCatalog();
+        renderLanguageExplorer();
+        renderUpcomingCourses();
+      }
+    });
+    const normalizedCourses = courses.map(normalizeCourse);
+    if (requestUid === currentSignedInUid) {
+      cachedCourses = normalizedCourses;
+      courseCatalogHasLoaded = true;
+    }
+    return normalizedCourses;
+  })();
+  const trackedRequest = request.finally(() => {
+    if (courseLoadPromise === trackedRequest) {
+      courseLoadPromise = null;
+      courseLoadUid = null;
+    }
+  });
+  courseLoadPromise = trackedRequest;
+  courseLoadUid = requestUid;
+
+  return trackedRequest.then(async courses => {
+    if (requestUid !== currentSignedInUid && courseLoadPromise && courseLoadUid === currentSignedInUid) {
+      return courseLoadPromise;
+    }
+    if (requestUid === currentSignedInUid) {
+      updateCoursePaginationControls();
+    }
+    return courses;
+  });
+}
+
+function updateCoursePaginationControls() {
+  const button = document.getElementById('courseCatalogLoadMore');
+  const sentinel = document.getElementById('courseCatalogLoadMoreSentinel');
+  if (button) {
+    button.hidden = !courseCatalogHasMore;
+    button.disabled = courseCatalogLoadingMore;
+    button.textContent = courseCatalogLoadingMore ? 'Loading more courses…' : 'Load more courses';
+  }
+  if (sentinel) sentinel.hidden = !courseCatalogHasMore;
+  if (sentinel && courseCatalogPaginationObserver) {
+    if (courseCatalogHasMore) courseCatalogPaginationObserver.observe(sentinel);
+    else courseCatalogPaginationObserver.unobserve(sentinel);
+  }
+}
+
+export function loadMoreCourses() {
+  if (courseCatalogNextPagePromise) return courseCatalogNextPagePromise;
+  if (!courseCatalogHasMore || !courseCatalogCursor) return Promise.resolve([]);
+
+  const requestUid = currentSignedInUid;
+  courseCatalogLoadingMore = true;
+  updateCoursePaginationControls();
+  courseCatalogNextPagePromise = (async () => {
+    const { fetchAllCourses } = await import('./courses-db.js?v=20261213-smart-content-loading-1');
+    let pageInfo;
+    const courses = await fetchAllCourses({
+      includeLessons: false,
+      pageSize: COURSE_CATALOG_PAGE_SIZE,
+      cursor: courseCatalogCursor,
+      onPageInfo: info => { pageInfo = info; }
+    });
+    if (requestUid !== currentSignedInUid) return [];
+
+    if (pageInfo) {
+      courseCatalogCursor = pageInfo.cursor;
+      courseCatalogHasMore = pageInfo.hasMore;
+    }
+    const normalized = courses.map(normalizeCourse);
+    const loadedById = new Map(cachedCourses.map(course => [course.id, course]));
+    normalized.forEach(course => loadedById.set(course.id, course));
+    cachedCourses = [...loadedById.values()];
+    courseCatalogHasLoaded = true;
+    updateHeroMetrics();
+    renderPublishedCourseCatalog();
+    renderLanguageExplorer();
+    renderUpcomingCourses();
+    return normalized;
+  })().catch(error => {
+    showCourseCatalogError(error);
+    return [];
+  }).finally(() => {
+    courseCatalogNextPagePromise = null;
+    courseCatalogLoadingMore = false;
+    updateCoursePaginationControls();
+  });
+
+  return courseCatalogNextPagePromise;
+}
+
+function initCourseCatalogPagination() {
+  if (courseCatalogPaginationBound) return;
+  courseCatalogPaginationBound = true;
+  document.getElementById('courseCatalogLoadMore')?.addEventListener('click', () => {
+    void loadMoreCourses();
+  });
+  const sentinel = document.getElementById('courseCatalogLoadMoreSentinel');
+  if (sentinel && 'IntersectionObserver' in window) {
+    courseCatalogPaginationObserver = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) void loadMoreCourses();
+    }, { rootMargin: '350px 0px' });
+    courseCatalogPaginationObserver.observe(sentinel);
+  }
+}
+
+function showCourseCatalogLoading() {
+  const loading = document.getElementById('courseLoadingState');
+  const catalog = document.getElementById('publishedCourseCatalog');
+  const empty = document.getElementById('courseEmptyState');
+  const error = document.getElementById('courseErrorState');
+  const hasVisibleCards = Boolean(catalog?.querySelector('.lms-course-card'));
+
+  loading?.toggleAttribute('hidden', courseCatalogHasLoaded || hasVisibleCards);
+  if (catalog) {
+    catalog.hidden = !hasVisibleCards;
+    catalog.setAttribute('aria-busy', 'true');
+  }
+  if (!courseCatalogHasLoaded) empty?.classList.add('hidden');
+  error?.classList.add('hidden');
+}
+
+export function showCourseCatalogError(error) {
+  const loading = document.getElementById('courseLoadingState');
+  const catalog = document.getElementById('publishedCourseCatalog');
+  const empty = document.getElementById('courseEmptyState');
+  const errorState = document.getElementById('courseErrorState');
+  const hasVisibleCards = Boolean(catalog?.querySelector('.lms-course-card'));
+
+  console.error('Failed to load the course catalog:', error);
+  loading?.setAttribute('hidden', '');
+  if (catalog) {
+    catalog.hidden = !hasVisibleCards;
+    catalog.setAttribute('aria-busy', 'false');
+    if (!hasVisibleCards) catalog.replaceChildren();
+  }
+  empty?.classList.add('hidden');
+  if (errorState) {
+    const message = errorState.querySelector('p');
+    if (message) {
+      message.textContent = hasVisibleCards
+        ? 'Refresh failed. Your previously loaded courses are still available.'
+        : 'We couldn’t load the course catalog. Check your connection and try again.';
+    }
+    errorState.classList.remove('hidden');
   }
 }
 
@@ -249,14 +424,49 @@ export function updateHeroMetrics() {
 /* Large rendering function - kept for space but exported */
 export function renderPublishedCourseCatalog() {
   const catalog = document.getElementById('publishedCourseCatalog');
-  if (!catalog) return;
-  const courses = cachedCourses.filter(course => {
+  if (!catalog || (!courseCatalogHasLoaded && !cachedCourses.length)) return;
+  const publishedCourses = cachedCourses.filter(course => course.status === 'published');
+  const courses = publishedCourses.filter(course => {
     if (course.status !== 'published') return false;
     if (courseLanguageFilter !== 'all' && (course.language || '').toLowerCase() !== courseLanguageFilter) return false;
     if (courseCatalogFilter === 'paid') return Number(course.price) > 0;
     if (courseCatalogFilter === 'free') return Number(course.price) <= 0;
     return true;
   });
+  const loading = document.getElementById('courseLoadingState');
+  const empty = document.getElementById('courseEmptyState');
+  const error = document.getElementById('courseErrorState');
+  loading?.setAttribute('hidden', '');
+  error?.classList.add('hidden');
+  catalog.setAttribute('aria-busy', 'false');
+
+  if (!courses.length) {
+    catalog.replaceChildren();
+    catalog.hidden = true;
+    if (empty) {
+      const heading = empty.querySelector('h3');
+      const message = empty.querySelector('p');
+      if (heading) heading.textContent = courseCatalogHasMore
+        ? 'Finding More Courses'
+        : publishedCourses.length
+          ? 'No Courses Match This Filter'
+          : 'No Courses Available';
+      if (message) {
+        message.textContent = courseCatalogHasMore
+          ? 'Loading the next set of courses to find more options.'
+          : publishedCourses.length
+            ? 'Try another course filter to see more options.'
+            : 'Please check back soon for new learning opportunities.';
+      }
+      empty.classList.remove('hidden');
+    }
+    updateCoursePaginationControls();
+    return;
+  }
+
+  catalog.hidden = false;
+  empty?.classList.add('hidden');
+  updateCoursePaginationControls();
   catalog.innerHTML = courses.map(course => {
     const progress = getCoursePercent(course);
     const savedLessonId = getCourseProgress()?.[course.id]?.lastLessonId;
@@ -271,6 +481,7 @@ export function renderPublishedCourseCatalog() {
     const descriptionText = escapeHtml(description.length > 115 ? `${description.slice(0, 112)}...` : description);
     const levelText = escapeHtml(level);
     const durationLabel = escapeHtml(durationText);
+    const instructor = escapeHtml(course.instructor || 'CodeWithSiam');
     return `<a class="lms-course-card" data-course-id="${escapeHtml(course.id)}" href="${courseHref}" aria-label="${savedLessonId ? 'Continue' : 'View'} ${escapeHtml(course.title)} course">
           <span class="lms-course-thumbnail ${thumbnail ? 'has-image' : ''}">${thumbnail ? `<img src="${escapeHtml(thumbnail)}" alt="${escapeHtml(course.title)} thumbnail" loading="lazy" decoding="async">` : `<span class="lms-course-fallback"><i class="fa-solid fa-graduation-cap"></i><strong>${fallbackTitle}</strong></span>`}<span class="lms-course-label">${escapeHtml(course.category || 'Course')}</span><span class="lms-course-price-badge">${priceBadge}</span></span>
       <span class="lms-course-body">
@@ -278,6 +489,7 @@ export function renderPublishedCourseCatalog() {
         <span class="lms-course-meta-row">
           <span class="lms-course-tag">${levelText}</span>
           <span class="lms-course-tag muted">${durationLabel}</span>
+          <span class="lms-course-tag lms-course-instructor">${instructor}</span>
           ${freePreviewBadge}
         </span>
         <span class="lms-course-summary">${descriptionText}</span>
@@ -341,6 +553,7 @@ export function renderLanguageExplorer() {
 }
 
 export function bindCourseFilters() {
+  initCourseCatalogPagination();
   document.querySelectorAll('[data-course-filter]').forEach(tab => {
     tab.addEventListener('click', () => {
       courseCatalogFilter = tab.dataset.courseFilter || 'all';
@@ -348,6 +561,9 @@ export function bindCourseFilters() {
       renderPublishedCourseCatalog();
       renderLanguageExplorer();
     });
+  });
+  document.getElementById('courseRetryBtn')?.addEventListener('click', () => {
+    void initCoursePlatform({ forceRefresh: true });
   });
 }
 
@@ -464,15 +680,83 @@ export function initLiveHub() {
   const archive = document.getElementById('liveArchiveList');
   const count = document.getElementById('liveArchiveCount');
   if (!current || !archive) return;
-  const load = () => import('./courses-db.js?v=20261111-remove-python-bangla-1').then(async ({ fetchLiveSettings, fetchLiveSessions, extractYoutubeId }) => {
-    const [settings, sessions] = await Promise.all([fetchLiveSettings().catch(() => ({})), fetchLiveSessions().catch(() => [])]);
-    const liveId = extractYoutubeId(settings.url || '');
-    if (settings.enabled === true && liveId) {
-      current.innerHTML = `<div class="live-hub-empty"><i class="fa-solid fa-lock"></i><strong>Live room is available</strong><span>Sign in to watch and join the conversation.</span><a class="btn btn-primary" href="live.html">Enter Live room</a></div>`;
+  let sessions = [];
+  let cursor = null;
+  let hasMore = false;
+  let loading = false;
+  let pageRequest = null;
+  let pageError = '';
+  let getVideoId = () => '';
+  const controls = document.createElement('div');
+  controls.className = 'live-archive-pagination';
+  controls.style.cssText = 'display:grid;justify-items:center;gap:10px;margin:16px 0';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn btn-outline';
+  button.textContent = 'Load more sessions';
+  const status = document.createElement('p');
+  status.className = 'live-hub-empty';
+  status.setAttribute('role', 'status');
+  const sentinel = document.createElement('span');
+  sentinel.setAttribute('aria-hidden', 'true');
+  sentinel.style.cssText = 'width:100%;height:1px';
+  controls.append(button, status, sentinel);
+  archive.insertAdjacentElement('afterend', controls);
+
+  const renderSessions = () => {
+    if (count) count.textContent = `${sessions.length} session${sessions.length === 1 ? '' : 's'} loaded`;
+    if (sessions.length) {
+      archive.innerHTML = sessions.map(session => `<article class="live-archive-card"><div class="live-archive-thumb"><img src="https://i.ytimg.com/vi/${escapeHtml(session.youtubeVideoId || getVideoId(session.videoUrl || ''))}/hqdefault.jpg" alt="${escapeHtml(session.title || 'Live session')}" loading="lazy" decoding="async"><span><i class="fa-solid fa-lock"></i> Members</span></div><div class="live-archive-copy"><time>${formatLiveDate(session.endedAt)}</time><h4>${escapeHtml(session.title || 'Live session')}</h4><p>${escapeHtml(session.description || 'Sign in to watch this CodeWithSiam live replay.')}</p><a href="live.html">Enter Live room <i class="fa-solid fa-arrow-right"></i></a></div></article>`).join('');
+    } else {
+      archive.innerHTML = `<p class="live-hub-empty">${loading ? 'Loading archived sessions…' : pageError || 'Your completed live sessions will be saved here.'}</p>`;
     }
-    count.textContent = `${sessions.length} session${sessions.length === 1 ? '' : 's'}`;
-    archive.innerHTML = sessions.length ? sessions.map(session => `<article class="live-archive-card"><div class="live-archive-thumb"><img src="https://i.ytimg.com/vi/${escapeHtml(session.youtubeVideoId || extractYoutubeId(session.videoUrl || ''))}/hqdefault.jpg" alt="${escapeHtml(session.title || 'Live session')}" loading="lazy"><span><i class="fa-solid fa-lock"></i> Members</span></div><div class="live-archive-copy"><time>${formatLiveDate(session.endedAt)}</time><h4>${escapeHtml(session.title || 'Live session')}</h4><p>${escapeHtml(session.description || 'Sign in to watch this CodeWithSiam live replay.')}</p><a href="live.html">Enter Live room <i class="fa-solid fa-arrow-right"></i></a></div></article>`).join('') : '<p class="live-hub-empty">Your completed live sessions will be saved here.</p>';
-  }).catch(() => { archive.innerHTML = '<p class="live-hub-empty">The live archive is unavailable right now.</p>'; });
+    button.hidden = !hasMore && !(pageError && !sessions.length);
+    button.disabled = loading;
+    button.textContent = loading ? 'Loading sessions…' : pageError && !sessions.length ? 'Retry loading sessions' : 'Load more sessions';
+    sentinel.hidden = !hasMore;
+  };
+  const loadPage = (append = false) => {
+    if (pageRequest) return pageRequest;
+    if (append && !hasMore) return Promise.resolve();
+    loading = true;
+    pageError = '';
+    status.textContent = '';
+    renderSessions();
+    pageRequest = import('./courses-db.js?v=20261213-smart-content-loading-1').then(async database => {
+      const { fetchLiveSessionPage, fetchLiveSettings, extractYoutubeId } = database;
+      getVideoId = extractYoutubeId;
+      if (!append) {
+        const settings = await fetchLiveSettings().catch(() => ({}));
+        const liveId = extractYoutubeId(settings.url || '');
+        if (settings.enabled === true && liveId) {
+          current.innerHTML = `<div class="live-hub-empty"><i class="fa-solid fa-lock"></i><strong>Live room is available</strong><span>Sign in to watch and join the conversation.</span><a class="btn btn-primary" href="live.html">Enter Live room</a></div>`;
+        }
+      }
+      const page = await fetchLiveSessionPage({ pageSize: 12, cursor: append ? cursor : null });
+      sessions = append ? [...sessions, ...page.sessions] : page.sessions;
+      cursor = page.cursor;
+      hasMore = page.hasMore;
+      status.textContent = '';
+      renderSessions();
+    }).catch(error => {
+      console.error('Live archive page could not be loaded:', error);
+      pageError = append ? 'More sessions could not be loaded. Try again.' : 'The live archive is unavailable right now.';
+      status.textContent = pageError;
+    }).finally(() => {
+      loading = false;
+      pageRequest = null;
+      renderSessions();
+    });
+    return pageRequest;
+  };
+  button.addEventListener('click', () => { void loadPage(sessions.length > 0); });
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) void loadPage(true);
+    }, { rootMargin: '350px 0px' });
+    observer.observe(sentinel);
+  }
+  const load = () => { void loadPage(false); };
   if (!('IntersectionObserver' in window)) load();
   else {
     const observer = new IntersectionObserver(entries => {
@@ -490,7 +774,7 @@ export function initLiveNotification() {
   const frame = document.getElementById('liveNotificationFrame');
   const openLink = document.getElementById('liveNotificationOpen');
   if (!button || !panel || !frame || !openLink) return;
-  import('./courses-db.js?v=20261111-remove-python-bangla-1').then(async ({ fetchLiveSettings, extractYoutubeId }) => {
+  import('./courses-db.js?v=20261213-smart-content-loading-1').then(async ({ fetchLiveSettings, extractYoutubeId }) => {
     const settings = await fetchLiveSettings().catch(() => ({}));
     const videoId = extractYoutubeId(settings.url || '');
     if (settings.enabled !== true || !videoId) return;
@@ -634,8 +918,9 @@ export function initChatToggle() {
 export async function initCourseDeck() {
   bindCourseFilters();
   const platform = document.getElementById('coursePlatform');
+  const courseSection = document.getElementById('course');
   const routeRequestsCourse = new URLSearchParams(location.search).has('course') || ['#course', '#learn'].includes(location.hash) || location.pathname.includes('/courses/');
-  if (!platform || routeRequestsCourse || !('IntersectionObserver' in window)) {
+  if (!platform || !courseSection || routeRequestsCourse || !('IntersectionObserver' in window)) {
     await initCoursePlatform();
     return;
   }
@@ -644,34 +929,35 @@ export async function initCourseDeck() {
     observer.disconnect();
     initCoursePlatform();
   }, { rootMargin: '500px' });
-  observer.observe(platform);
+  observer.observe(courseSection);
 }
 
-export async function initCoursePlatform() {
+export async function initCoursePlatform({ forceRefresh = false } = {}) {
   const platform = document.getElementById('coursePlatform');
-  const loading = document.getElementById('courseLoadingState');
-  const empty = document.getElementById('courseEmptyState');
   const gate = document.getElementById('courseSignInGate');
   if (!platform) return;
 
-  loading?.classList.remove('hidden');
-  platform.classList.add('hidden');
-  empty?.classList.add('hidden');
-  gate?.classList.add('hidden');
+  if (courseCatalogHasLoaded) {
+    renderPublishedCourseCatalog();
+    renderLanguageExplorer();
+    renderUpcomingCourses();
+  }
+  showCourseCatalogLoading();
+  if (!courseCatalogHasLoaded) {
+    platform.classList.add('hidden');
+    gate?.classList.add('hidden');
+  }
 
   try {
-    await loadCourses();
+    await loadCourses({ forceRefresh });
   } catch (error) {
-    loading?.classList.add('hidden');
-    if (empty) {
-      empty.classList.remove('hidden');
-      empty.innerHTML = '<h3>Courses unavailable right now</h3><p>We could not reach the course database. Please refresh, or check back shortly.</p>';
-    }
+    showCourseCatalogError(error);
     return;
   }
 
   updateHeroMetrics();
   renderPublishedCourseCatalog();
+  renderLanguageExplorer();
   renderUpcomingCourses();
 
   if (window.location.pathname.split('/').filter(Boolean)[0] === 'courses') {
@@ -680,16 +966,11 @@ export async function initCoursePlatform() {
 
   const course = getCurrentCourse();
   if (!course) {
-    loading?.classList.add('hidden');
-    if (empty) {
-      empty.innerHTML = '<h3>No published courses yet</h3><p>Upload your first course from the admin page to launch a premium learning experience.</p>';
-      empty.classList.remove('hidden');
-    }
+    platform.classList.add('hidden');
     return;
   }
 
   if (!currentSignedInUid) {
-    loading?.classList.add('hidden');
     renderPublicCoursePreview(course);
     return;
   }
@@ -700,7 +981,6 @@ export async function initCoursePlatform() {
   }
 
   if (!activeCourse) {
-    loading?.classList.add('hidden');
     platform.classList.add('hidden');
     return;
   }
@@ -712,7 +992,6 @@ export async function initCoursePlatform() {
 
   renderCourseDetail(course);
   updateProgressBar(course);
-  loading?.classList.add('hidden');
   platform.classList.remove('hidden');
 
   const continueBtn = document.getElementById('continueLearningCourseBtn');

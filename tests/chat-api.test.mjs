@@ -76,6 +76,10 @@ test('forwards a valid chat request to Gemini without exposing the key to the cl
     assert.equal(options.headers['x-goog-api-key'], 'test-key-not-a-real-secret');
     const body = JSON.parse(options.body);
     assert.equal(body.generationConfig.maxOutputTokens, 300);
+    const profileContext = body.systemInstruction.parts[0].text;
+    assert.match(profileContext, /Data Science Specialist/);
+    assert.match(profileContext, /Narsingdi Government College/);
+    assert.match(profileContext, /learns complex concepts quickly/);
     assert.equal(body.contents[0].parts[0].text, 'Hello');
     return {
       ok: true,

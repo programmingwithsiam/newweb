@@ -1,6 +1,6 @@
-import { createPaymentSubmission, fetchAllCourses, updatePaymentScreenshot, uploadPaymentScreenshot } from './courses-db.js?v=20261111-remove-python-bangla-1';
+import { createPaymentSubmission, fetchAllCourses, updatePaymentScreenshot, uploadPaymentScreenshot } from './courses-db.js?v=20261213-smart-content-loading-1';
 import { observeAuthState, signInWithGoogle } from './auth.js';
-import { getCourseThumbnail } from './page-renderers.js?v=20261008-course-image-1';
+import { getCourseThumbnail } from './page-renderers.js?v=20261213-smart-content-loading-1';
 
 const $ = id => document.getElementById(id);
 const currencyInfo = {
