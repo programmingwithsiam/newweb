@@ -13,12 +13,17 @@ const isDirectExecution = process.argv[1] &&
     resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 const communityApiHandlers = new Map([
     ['/api/chat', require('../handlers/chat.cjs')],
+    ['/api/create-community-post', require('../handlers/create-community-post.cjs')],
+    ['/api/create-community-comment', require('../handlers/create-community-comment.cjs')],
+    ['/api/delete-community-comment', require('../handlers/delete-community-comment.cjs')],
     ['/api/sign-upload', require('../handlers/sign-upload.cjs')],
     ['/api/verify-media', require('../handlers/verify-media.cjs')],
     ['/api/delete-media', require('../handlers/delete-media.cjs')],
+    ['/api/delete-community-post', require('../handlers/delete-community-post.cjs')],
     ['/api/create-comment', require('../handlers/create-comment.cjs')],
     ['/api/toggle-comment-reaction', require('../handlers/toggle-comment-reaction.cjs')],
     ['/api/toggle-reaction', require('../handlers/toggle-reaction.cjs')],
+    ['/api/toggle-community-reaction', require('../handlers/toggle-community-reaction.cjs')],
     ['/api/delete-comment', require('../handlers/delete-comment.cjs')],
     ['/api/toggle-follow', require('../handlers/toggle-follow.cjs')],
     ['/api/delete-post', require('../handlers/delete-post.cjs')],

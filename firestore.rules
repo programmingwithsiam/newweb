@@ -39,7 +39,7 @@ service cloud.firestore {
 
     function isAdmin() {
       return isVerifiedUser() &&
-        request.auth.token.email == 'connect.siam84@gmail.com';
+        request.auth.token.email == 'connect.siam27@gmail.com';
     }
 
     function validPrivateUserData(uid) {

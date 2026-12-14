@@ -157,6 +157,7 @@ test('social APIs keep reactions and follows idempotent and enforce comment owne
   assert.deepEqual((await invoke(toggleReaction, { postId: 'post-1', type: null })).body,
     { liked: false, type: null, likeCount: 0 });
 
+  assert.equal((await invoke(toggleFollow, { followingUid: 'alice', following: true })).status, 400);
   assert.deepEqual((await invoke(toggleFollow, { followingUid: 'bob', following: true })).body,
     { following: true, followersCount: 1, followingCount: 1 });
   assert.deepEqual((await invoke(toggleFollow, { followingUid: 'bob', following: true })).body,

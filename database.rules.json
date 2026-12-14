@@ -46,15 +46,15 @@
     "posts": {
       "$postId": {
         ".read": "data.child('privacy').val() === 'public' || (auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com') && (data.child('uid').val() === auth.uid || root.child('friends').child(auth.uid).child(data.child('uid').val()).exists()))",
-        ".write": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com') && (!data.exists() ? newData.child('uid').val() === auth.uid : data.child('uid').val() === auth.uid)",
+        ".write": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com') && data.exists() && newData.exists() && data.child('uid').val() === auth.uid && newData.child('uid').val() === data.child('uid').val() && newData.child('authorName').val() === data.child('authorName').val() && newData.child('authorPhoto').val() === data.child('authorPhoto').val() && newData.child('privacy').val() === data.child('privacy').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('reactionsCount').val() === data.child('reactionsCount').val() && newData.child('commentCount').val() === data.child('commentCount').val() && newData.child('mediaAssetId').val() === data.child('mediaAssetId').val() && newData.child('mediaURL').val() === data.child('mediaURL').val() && newData.child('mediaPublicId').val() === data.child('mediaPublicId').val() && newData.child('mediaType').val() === data.child('mediaType').val() && newData.child('images/0').val() === data.child('images/0').val() && newData.child('videoUrl').val() === data.child('videoUrl').val() && newData.child('externalMediaURL').val() === data.child('externalMediaURL').val() && newData.child('hashtags').val() === data.child('hashtags').val()",
         ".validate": "newData.hasChildren(['uid','privacy','createdAt'])",
         "reactionsCount": {
-          ".write": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com')",
-          ".validate": "newData.isNumber() && newData.val() >= 0 && (!data.exists() ? newData.val() === 0 || newData.val() === 1 : (newData.val() === data.val() + 1 || newData.val() === data.val() - 1))"
+          ".write": false,
+          ".validate": "newData.isNumber() && newData.val() >= 0"
         },
         "commentCount": {
-          ".write": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com')",
-          ".validate": "newData.isNumber() && newData.val() >= 0 && (!data.exists() ? newData.val() === 0 || newData.val() === 1 : (newData.val() === data.val() + 1 || newData.val() === data.val() - 1))"
+          ".write": false,
+          ".validate": "newData.isNumber() && newData.val() >= 0"
         }
       }
     },
@@ -65,28 +65,32 @@
         "uid"
       ],
       "$postId": {
-        ".write": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com') && ((newData.exists() && newData.child('uid').val() === auth.uid && root.child('posts').child($postId).child('privacy').val() === 'public') || (!newData.exists() && data.child('uid').val() === auth.uid))"
+        ".write": false
       }
     },
     "userPosts": {
       "$uid": {
         ".read": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com') && (auth.uid === $uid || root.child('friends').child(auth.uid).child($uid).exists())",
-        ".write": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com') && auth.uid === $uid"
+        ".write": false
       }
     },
     "reactions": {
       "$postId": {
         ".read": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com')",
         "$uid": {
-          ".write": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com') && auth.uid === $uid"
+          ".write": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com') && auth.uid === $uid",
+          ".validate": "!newData.exists() || (newData.hasChildren(['type','createdAt']) && newData.child('type').isString() && (newData.child('type').val() === 'like' || newData.child('type').val() === 'love' || newData.child('type').val() === 'care' || newData.child('type').val() === 'haha' || newData.child('type').val() === 'wow' || newData.child('type').val() === 'sad' || newData.child('type').val() === 'angry') && newData.child('createdAt').isNumber())"
         }
       }
     },
     "comments": {
       "$postId": {
         ".read": "root.child('posts').child($postId).child('privacy').val() === 'public' || (auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com') && (root.child('posts').child($postId).child('uid').val() === auth.uid || root.child('friends').child(auth.uid).child(root.child('posts').child($postId).child('uid').val()).exists()))",
+        ".indexOn": [
+          "createdAt"
+        ],
         "$commentId": {
-          ".write": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com') && (root.child('posts').child($postId).child('privacy').val() === 'public' || root.child('posts').child($postId).child('uid').val() === auth.uid || root.child('friends').child(auth.uid).child(root.child('posts').child($postId).child('uid').val()).exists()) && (!data.exists() ? newData.child('uid').val() === auth.uid : data.child('uid').val() === auth.uid)",
+          ".write": false,
           ".validate": "!newData.exists() || (newData.child('uid').isString() && newData.child('uid').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 500)"
         }
       }
@@ -95,7 +99,8 @@
       "$commentId": {
         ".read": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com')",
         "$uid": {
-          ".write": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com') && auth.uid === $uid"
+          ".write": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com') && auth.uid === $uid",
+          ".validate": "!newData.exists() || (newData.hasChildren(['type','createdAt']) && newData.child('type').isString() && (newData.child('type').val() === 'like' || newData.child('type').val() === 'love' || newData.child('type').val() === 'care' || newData.child('type').val() === 'haha' || newData.child('type').val() === 'wow' || newData.child('type').val() === 'sad' || newData.child('type').val() === 'angry') && newData.child('createdAt').isNumber())"
         }
       }
     },
@@ -454,7 +459,7 @@
       "$tag": {
         ".read": true,
         "$postId": {
-          ".write": "auth != null && (auth.token.email_verified === true || auth.token.firebase.sign_in_provider === 'google.com') && root.child('posts').child($postId).child('uid').val() === auth.uid"
+          ".write": false
         }
       }
     }

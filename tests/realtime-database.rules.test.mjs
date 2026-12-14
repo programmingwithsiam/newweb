@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, beforeEach, test } from 'node:test';
 import {
@@ -5,7 +6,20 @@ import {
   assertSucceeds,
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { get, ref, remove, serverTimestamp, set, update } from 'firebase/database';
+import {
+  endBefore,
+  equalTo,
+  get,
+  limitToLast,
+  orderByChild,
+  query,
+  ref,
+  remove,
+  serverTimestamp,
+  set,
+  startAt,
+  update,
+} from 'firebase/database';
 
 const projectId = 'demo-community-rtdb';
 let environment;
@@ -88,7 +102,7 @@ test('senders can edit and unsend their own messages but recipients cannot', asy
   await assertFails(update(messageRef, { text: 'Restored after deletion' }));
 });
 
-test('public and friend posts allow valid comments but reject invalid or outsider writes', async () => {
+test('comments are readable by post privacy rules and writable only through the server', async () => {
   await environment.withSecurityRulesDisabled(async (context) => {
     const database = context.database();
     await set(ref(database, 'posts/public-post'), {
@@ -102,10 +116,16 @@ test('public and friend posts allow valid comments but reject invalid or outside
       createdAt: 1000,
     });
     await set(ref(database, 'friends/friend-user/author'), true);
+    await set(ref(database, 'comments/friend-post/visible-comment'), {
+      uid: 'author',
+      text: 'Visible to a friend.',
+      createdAt: 1000,
+    });
   });
 
   const commenter = userDatabase('friend-user');
-  await assertSucceeds(set(ref(commenter, 'comments/friend-post/comment-1'), {
+  await assertSucceeds(get(ref(commenter, 'comments/friend-post/visible-comment')));
+  await assertFails(set(ref(commenter, 'comments/friend-post/comment-1'), {
     uid: 'friend-user',
     authorName: 'Friend',
     authorPhoto: '',
@@ -129,6 +149,106 @@ test('public and friend posts allow valid comments but reject invalid or outside
     text: 'Blocked comment.',
     createdAt: serverTimestamp(),
   }));
+});
+
+test('posts are server-created, owners can edit text, and members can manage only their own reactions', async () => {
+  const author = userDatabase('author');
+  await assertFails(set(ref(author, 'posts/post-1'), {
+    uid: 'author',
+    privacy: 'public',
+    createdAt: serverTimestamp(),
+    reactionsCount: 0,
+    commentCount: 0,
+  }));
+  await assertFails(set(ref(author, 'publicPostsIndex/post-1'), {
+    uid: 'author',
+    createdAt: Date.now(),
+  }));
+  await assertFails(set(ref(author, 'userPosts/author/post-1'), true));
+
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const database = context.database();
+    await set(ref(database, 'posts/post-1'), {
+      uid: 'author',
+      authorName: 'Author',
+      authorPhoto: '',
+      text: 'Original post',
+      privacy: 'public',
+      createdAt: 1000,
+      reactionsCount: 0,
+      commentCount: 0,
+      mediaURL: 'https://res.cloudinary.com/test/image/upload/post.jpg',
+      mediaPublicId: 'users/author/image/post',
+      mediaType: 'image',
+      mediaAssetId: 'asset-id',
+      images: { 0: 'https://res.cloudinary.com/test/image/upload/post.jpg' },
+      hashtags: null,
+    });
+
+  });
+  await assertSucceeds(update(ref(author, 'posts/post-1'), {
+    text: 'Edited post',
+    updatedAt: Date.now(),
+  }));
+  await assertFails(update(ref(author, 'posts/post-1'), {
+    mediaURL: 'https://res.cloudinary.com/test/image/upload/other.jpg',
+  }));
+  await assertFails(remove(ref(author, 'posts/post-1')));
+
+  const liker = userDatabase('liker');
+  await assertSucceeds(set(ref(liker, 'reactions/post-1/liker'), {
+    type: 'like',
+    createdAt: Date.now(),
+  }));
+  await assertFails(set(ref(liker, 'reactions/post-1/author'), {
+    type: 'love',
+    createdAt: Date.now(),
+  }));
+  await assertFails(set(ref(liker, 'reactions/post-1/liker'), {
+    type: 'not-a-reaction',
+    createdAt: Date.now(),
+  }));
+  await assertFails(set(ref(liker, 'posts/post-1/reactionsCount'), 1));
+  await assertFails(set(ref(author, 'posts/post-1/commentCount'), 1));
+  await assertFails(update(ref(author, 'posts/post-1'), { reactionsCount: 1 }));
+});
+
+test("public profile post queries can page through only that author's public index entries", async () => {
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const database = context.database();
+    await set(ref(database, 'publicPostsIndex'), {
+      'post-1': { uid: 'author', createdAt: 1000 },
+      'post-2': { uid: 'author', createdAt: 2000 },
+      'post-3': { uid: 'author', createdAt: 3000 },
+      'post-other': { uid: 'other', createdAt: 4000 },
+    });
+  });
+
+  const database = environment.unauthenticatedContext().database();
+  const latest = await get(query(
+    ref(database, 'publicPostsIndex'),
+    orderByChild('uid'),
+    equalTo('author'),
+    limitToLast(2),
+  ));
+  const latestKeys = [];
+  latest.forEach((post) => {
+    latestKeys.push(post.key);
+  });
+  assert.deepEqual(latestKeys, ['post-2', 'post-3']);
+
+  const earlier = await get(query(
+    ref(database, 'publicPostsIndex'),
+    orderByChild('uid'),
+    startAt('author'),
+    endBefore('author', 'post-2'),
+    limitToLast(2),
+  ));
+  const earlierKeys = [];
+  earlier.forEach((post) => {
+    earlierKeys.push(post.key);
+  });
+  assert.deepEqual(earlierKeys, ['post-1']);
 });
 
 test('conversation members can create valid live messages', async () => {

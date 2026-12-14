@@ -4,13 +4,17 @@ export const CLOUDINARY_CONFIG = Object.freeze({
   cloudName: CLOUDINARY_NAME,
   uploadPreset: 'codewithsiam_images',
   uploadEndpoint: `https://api.cloudinary.com/v1_1/${CLOUDINARY_NAME}/image/upload`,
+  videoUploadEndpoint: `https://api.cloudinary.com/v1_1/${CLOUDINARY_NAME}/video/upload`,
 });
 
 export const CLOUDINARY_MAX_FILE_SIZE = 5 * 1024 * 1024;
+export const CLOUDINARY_MAX_VIDEO_SIZE = 100 * 1024 * 1024;
 export const CLOUDINARY_MAX_IMAGE_WIDTH = 1600;
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
+const VIDEO_TYPES = ['video/mp4', 'video/webm'];
+const VIDEO_EXTENSIONS = ['mp4', 'webm'];
 
 function cloudinaryError(code, message) {
   const error = new Error(message);
@@ -33,6 +37,17 @@ export function validateCloudinaryImage(file, { allowGif = false } = {}) {
   }
   if (file.size > CLOUDINARY_MAX_FILE_SIZE) {
     throw cloudinaryError('IMAGE_TOO_LARGE', 'Images must be 5 MB or smaller.');
+  }
+}
+
+export function validateCloudinaryVideo(file) {
+  const extension = file?.name?.split('.').pop()?.toLowerCase() || '';
+  const isAllowedVideo = VIDEO_TYPES.includes(file?.type) || VIDEO_EXTENSIONS.includes(extension);
+  if (!file || !isAllowedVideo || (file.type && !VIDEO_TYPES.includes(file.type))) {
+    throw cloudinaryError('INVALID_VIDEO_TYPE', 'Only MP4 and WebM videos are supported.');
+  }
+  if (file.size > CLOUDINARY_MAX_VIDEO_SIZE) {
+    throw cloudinaryError('VIDEO_TOO_LARGE', 'Videos must be 100 MB or smaller.');
   }
 }
 
@@ -75,7 +90,14 @@ export async function prepareCloudinaryImage(file, { allowGif = false } = {}) {
   }
 }
 
-export function uploadCloudinaryImage(file, { onProgress, signal } = {}) {
+function uploadCloudinaryFile(file, {
+  endpoint,
+  mediaType,
+  mediaLabel,
+  timeout,
+  onProgress,
+  signal,
+} = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(new DOMException('Upload canceled.', 'AbortError'));
@@ -89,8 +111,8 @@ export function uploadCloudinaryImage(file, { onProgress, signal } = {}) {
     const request = new XMLHttpRequest();
     const handleAbort = () => request.abort();
     signal?.addEventListener('abort', handleAbort, { once: true });
-    request.open('POST', CLOUDINARY_CONFIG.uploadEndpoint);
-    request.timeout = 120_000;
+    request.open('POST', endpoint);
+    request.timeout = timeout;
 
     request.upload.addEventListener('progress', (event) => {
       if (event.lengthComputable) {
@@ -106,21 +128,44 @@ export function uploadCloudinaryImage(file, { onProgress, signal } = {}) {
         return;
       }
 
-      if (request.status < 200 || request.status >= 300 || !response.secure_url) {
-        reject(cloudinaryError('CLOUDINARY_UPLOAD_FAILED', 'Image upload failed. Please try again.'));
+      if (request.status < 200 || request.status >= 300 || !response.secure_url ||
+          (response.resource_type && response.resource_type !== mediaType)) {
+        reject(cloudinaryError(`CLOUDINARY_${mediaType.toUpperCase()}_UPLOAD_FAILED`, `${mediaLabel} upload failed. Please try again.`));
         return;
       }
       resolve({
         secureUrl: response.secure_url,
         width: Number(response.width) || 0,
         height: Number(response.height) || 0,
+        publicId: response.public_id || '',
+        resourceType: response.resource_type || mediaType,
       });
     });
-    request.addEventListener('error', () => reject(cloudinaryError('CLOUDINARY_NETWORK_ERROR', 'Network error while uploading the image.')));
-    request.addEventListener('timeout', () => reject(cloudinaryError('CLOUDINARY_TIMEOUT', 'The image upload timed out. Please try again.')));
+    request.addEventListener('error', () => reject(cloudinaryError('CLOUDINARY_NETWORK_ERROR', `Network error while uploading the ${mediaLabel.toLowerCase()}.`)));
+    request.addEventListener('timeout', () => reject(cloudinaryError('CLOUDINARY_TIMEOUT', `The ${mediaLabel.toLowerCase()} upload timed out. Please try again.`)));
     request.addEventListener('abort', () => reject(new DOMException('Upload canceled.', 'AbortError')));
     request.addEventListener('loadend', () => signal?.removeEventListener('abort', handleAbort), { once: true });
     request.send(formData);
+  });
+}
+
+export function uploadCloudinaryImage(file, options = {}) {
+  return uploadCloudinaryFile(file, {
+    ...options,
+    endpoint: CLOUDINARY_CONFIG.uploadEndpoint,
+    mediaType: 'image',
+    mediaLabel: 'Image',
+    timeout: 120_000,
+  });
+}
+
+export function uploadCloudinaryVideo(file, options = {}) {
+  return uploadCloudinaryFile(file, {
+    ...options,
+    endpoint: CLOUDINARY_CONFIG.videoUploadEndpoint,
+    mediaType: 'video',
+    mediaLabel: 'Video',
+    timeout: 300_000,
   });
 }
 

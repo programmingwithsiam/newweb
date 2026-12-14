@@ -1,7 +1,11 @@
 import { app, db, getAppCheckToken, isFirebaseConfigured } from '../../assets/js/firebase-init.js';
 import { ADMIN_EMAIL, observeAuthState, redirectToAuthPrompt } from '../../assets/js/auth.js';
 import { createCommunityMessengerAdapter } from './community-messenger.js';
-import { prepareCloudinaryImage, uploadCloudinaryImage } from './config/cloudinary.js';
+import {
+  prepareCloudinaryImage,
+  uploadCloudinaryImage,
+  validateCloudinaryVideo,
+} from './config/cloudinary.js';
 
 const state = {
   user: null,
@@ -19,8 +23,10 @@ const state = {
   feedHasMore: false,
   feedLoadingMore: false,
   feedPagePromise: null,
+  feedSnapshotVersion: 0,
   feedNewestPosts: [],
   feedOlderPosts: [],
+  profilePostsByUid: new Map(),
   savedPostCacheByUid: new Map(),
   savedPostRequestsByUid: new Map(),
   reactionCacheByUid: new Map(),
@@ -28,10 +34,14 @@ const state = {
 };
 
 const MODERATION_REACTIONS = ['like', 'love', 'care', 'haha', 'wow', 'sad', 'angry'];
-const COMMUNITY_API_ORIGIN = ['localhost', '127.0.0.1'].includes(window.location.hostname)
+const FEED_PAGE_SIZE = 10;
+const isLocalCommunityHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+const usesSeparateLocalCommunityApi = ['5173', '4173'].includes(window.location.port);
+const COMMUNITY_API_ORIGIN = isLocalCommunityHost && usesSeparateLocalCommunityApi
   ? `http://${window.location.hostname}:3001`
   : window.location.origin;
 let firestore;
+let realtimeDatabase;
 let youtubeIframeApiPromise;
 let communityVideoId = 0;
 const communityYoutubePlayers = new Set();
@@ -454,6 +464,14 @@ function modules() {
   return firestore;
 }
 
+function realtimeModules() {
+  if (!realtimeDatabase) {
+    realtimeDatabase = import('https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js')
+      .then((module) => ({ ...module, database: module.getDatabase(app) }));
+  }
+  return realtimeDatabase;
+}
+
 async function apiRequest(path, user, body) {
   const headers = {
     Authorization: `Bearer ${await user.getIdToken()}`,
@@ -564,37 +582,42 @@ function timeAgo(value) {
   return `${Math.floor(hours / 24)} d`;
 }
 
-function mapPost(snapshot) {
-  const data = snapshot.data();
-  const authorUid = String(data.authorUid || '');
+function mapPost(postId, data) {
+  const authorUid = String(data.uid || data.authorUid || '');
   const by = state.namesByUid.get(authorUid) || String(data.authorName || 'Community member');
   if (authorUid) {
     state.namesByUid.set(authorUid, by);
     window.communityNameToUid[by] = authorUid;
   }
-  const externalVideo = data.externalMediaURL && typeof window.parse === 'function'
-    ? window.parse(data.externalMediaURL)
+  const videoURL = String(data.videoUrl || data.externalMediaURL ||
+    (data.mediaType === 'video' ? data.mediaURL : '') || '');
+  const parsedVideo = videoURL && typeof window.parse === 'function'
+    ? window.parse(videoURL)
     : null;
+  const uploadedVideo = videoURL && (
+    data.mediaType === 'video' || /\.(mp4|webm|ogg|mov|m4v)(?:$|[?#])/i.test(videoURL)
+  ) ? { p: 'file', url: videoURL } : null;
+  const imageValues = data.images && typeof data.images === 'object'
+    ? Object.values(data.images).filter((value) => typeof value === 'string')
+    : [];
   const uploadedImage = data.mediaType === 'image' ? data.mediaURL : null;
-  const uploadedVideo = data.mediaType === 'video' && data.mediaURL
-    ? { p: 'file', url: data.mediaURL }
-    : null;
   return {
-    id: snapshot.id,
+    id: postId,
     authorUid,
     authorName: String(data.authorName || 'Community member'),
     by,
     time: timeAgo(data.createdAt),
     txt: String(data.text || ''),
-    img: uploadedImage || null,
-    vid: uploadedVideo || externalVideo || null,
+    img: uploadedImage || imageValues[0] || data.imageURL || null,
+    vid: uploadedVideo || parsedVideo || null,
     mediaAssetId: data.mediaAssetId || '',
     mediaPublicId: data.mediaPublicId || '',
     mediaType: data.mediaType || '',
     feel: String(data.feel || ''),
-    bg: String(data.background || ''),
-    likeCount: Number(data.likeCount || 0),
+    bg: String(data.background || data.bg || ''),
+    likeCount: Number(data.reactionsCount ?? data.likeCount ?? 0),
     commentCount: Number(data.commentCount || 0),
+    hashtags: data.hashtags || {},
     saved: false,
     r: {},
     my: null,
@@ -602,6 +625,16 @@ function mapPost(snapshot) {
     _commentsLoaded: false,
     _commentsLoading: false,
   };
+}
+
+function findCommunityPost(postId) {
+  const feedPost = window.posts.find((post) => post.id === postId);
+  if (feedPost) return feedPost;
+  for (const profileState of state.profilePostsByUid.values()) {
+    const profilePost = profileState.posts.find((post) => post.id === postId);
+    if (profilePost) return profilePost;
+  }
+  return null;
 }
 
 async function loadSavedPosts(posts, user) {
@@ -648,13 +681,13 @@ async function loadMyReactions(posts, user) {
   }
   const missing = posts.filter((post) => !reactionCache.has(post.id));
   if (missing.length) {
-    const { doc, getDoc } = await modules();
+    const { get, ref, database } = await realtimeModules();
     await Promise.all(missing.map(async (post) => {
       const requestKey = `${user.uid}:${post.id}`;
       let request = state.reactionRequests.get(requestKey);
       if (!request) {
-        request = getDoc(doc(db, 'posts', post.id, 'reactions', user.uid))
-          .then((snapshot) => snapshot.exists() ? snapshot.data().type || null : null);
+        request = get(ref(database, `reactions/${post.id}/${user.uid}`))
+          .then((snapshot) => snapshot.val()?.type || null);
         state.reactionRequests.set(requestKey, request);
       }
       try {
@@ -704,7 +737,7 @@ async function showReactions(ref, button) {
     showError('Reactions could not be loaded.');
     return;
   }
-  const post = window.posts.find((item) => item.id === postId);
+  const post = findCommunityPost(postId);
   if (!post) return;
   const comment = commentId && post.cm
     .flatMap((item) => [item, ...(item.rep || [])])
@@ -712,16 +745,16 @@ async function showReactions(ref, button) {
   if (commentId && !comment) return;
   if (button) button.disabled = true;
   try {
-    const { collection, doc, getDoc, getDocs, limit, query } = await modules();
-    const reactions = scope === 'p'
-      ? collection(db, 'posts', postId, 'reactions')
-      : collection(db, 'posts', postId, 'comments', commentId, 'reactions');
-    const snapshot = await getDocs(query(
-      reactions,
-      limit(30),
-    ));
-    const users = await Promise.all(snapshot.docs.map(async (reaction) => {
-      const uid = reaction.id;
+    const [{ get, limitToFirst, query, ref: databaseRef, database }, { doc, getDoc }] = await Promise.all([
+      realtimeModules(),
+      modules(),
+    ]);
+    const reactionPath = scope === 'p'
+      ? `reactions/${postId}`
+      : `commentReactions/${commentId}`;
+    const snapshot = await get(query(databaseRef(database, reactionPath), limitToFirst(30)));
+    const reactions = Object.entries(snapshot.val() || {});
+    const users = await Promise.all(reactions.map(async ([uid, reaction]) => {
       const [profileSnapshot, followSnapshot] = await Promise.all([
         getDoc(doc(db, 'publicProfiles', uid)),
         state.user && uid !== state.user.uid
@@ -745,7 +778,7 @@ async function showReactions(ref, button) {
         window.fol[name] = Boolean(followSnapshot?.exists() ||
           (Array.isArray(profile.followers) && profile.followers.includes(state.user.uid)));
       }
-      return { uid, name, type: MODERATION_REACTIONS.includes(reaction.data().type) ? reaction.data().type : 'like' };
+      return { uid, name, type: MODERATION_REACTIONS.includes(reaction?.type) ? reaction.type : 'like' };
     }));
     state.reactionModal = { ref, postId, commentId, users, type: 'all' };
     renderReactionModal();
@@ -758,32 +791,50 @@ async function showReactions(ref, button) {
 }
 
 function subscribeToFeed() {
-  if (!db) {
+  if (!app || !isFirebaseConfigured) {
     showError('Community is unavailable because Firebase is not configured.');
     document.querySelector('#main')?.style.setProperty('visibility', 'visible');
     return;
   }
-  void modules().then(({ collection, limit, onSnapshot, orderBy, query }) => {
-    const feed = query(collection(db, 'posts'), orderBy('createdAt', 'desc'), limit(20));
-    state.feedUnsubscribe = onSnapshot(feed, (snapshot) => {
-      state.feedCursor = snapshot.docs.at(-1) || null;
-      state.feedHasMore = snapshot.docs.length === 20;
-      state.feedNewestPosts = snapshot.docs
-        .map(mapPost)
-        .filter((post) => !state.hiddenPosts.has(post.id));
-      const currentIds = new Set(state.feedNewestPosts.map((post) => post.id));
-      window.posts = [
-        ...state.feedNewestPosts,
-        ...state.feedOlderPosts.filter((post) => !currentIds.has(post.id)),
-      ];
-      void loadSavedPosts(window.posts, state.user).catch((error) => {
-        console.error('Could not load saved Community posts:', error);
+  void realtimeModules().then(async ({ get, limitToLast, onValue, orderByChild, query, ref, database }) => {
+    const feed = query(
+      ref(database, 'publicPostsIndex'),
+      orderByChild('createdAt'),
+      limitToLast(FEED_PAGE_SIZE),
+    );
+    state.feedUnsubscribe = onValue(feed, (snapshot) => {
+      const entries = Object.entries(snapshot.val() || {})
+        .sort((first, second) => Number(first[1]?.createdAt || 0) - Number(second[1]?.createdAt || 0));
+      const version = ++state.feedSnapshotVersion;
+      state.feedCursor = entries.length
+        ? { id: entries[0][0], createdAt: Number(entries[0][1]?.createdAt || 0) }
+        : null;
+      state.feedHasMore = entries.length === FEED_PAGE_SIZE;
+      void Promise.all(entries.slice().reverse().map(async ([id]) => {
+        const postSnapshot = await get(ref(database, `posts/${id}`));
+        return postSnapshot.exists() ? mapPost(id, postSnapshot.val()) : null;
+      })).then((loadedPosts) => {
+        if (version !== state.feedSnapshotVersion) return;
+        state.feedNewestPosts = loadedPosts
+          .filter((post) => post && !state.hiddenPosts.has(post.id));
+        const currentIds = new Set(state.feedNewestPosts.map((post) => post.id));
+        window.posts = [
+          ...state.feedNewestPosts,
+          ...state.feedOlderPosts.filter((post) => !currentIds.has(post.id)),
+        ];
+        void loadSavedPosts(window.posts, state.user).catch((error) => {
+          console.error('Could not load saved Community posts:', error);
+        });
+        void loadMyReactions(window.posts, state.user).catch((error) => {
+          console.error('Could not load Community reactions:', error);
+        });
+        window.render?.();
+        document.querySelector('#main')?.style.setProperty('visibility', 'visible');
+      }).catch((error) => {
+        console.error('Community posts could not be loaded:', error);
+        showError('Community posts could not be loaded. Please refresh and try again.');
+        document.querySelector('#main')?.style.setProperty('visibility', 'visible');
       });
-      void loadMyReactions(window.posts, state.user).catch((error) => {
-        console.error('Could not load Community reactions:', error);
-      });
-      window.render?.();
-      document.querySelector('#main')?.style.setProperty('visibility', 'visible');
     }, (error) => {
       console.error('Community feed subscription failed:', error);
       showError('Community posts could not be loaded. Please refresh and try again.');
@@ -802,26 +853,31 @@ async function loadOlderFeedPosts() {
   state.feedLoadingMore = true;
   renderFeedPagination();
   state.feedPagePromise = (async () => {
-    const { collection, getDocs, limit, orderBy, query, startAfter } = await modules();
-    const snapshot = await getDocs(query(
-      collection(db, 'posts'),
-      orderBy('createdAt', 'desc'),
-      startAfter(state.feedCursor),
-      limit(20),
+    const { endBefore, get, limitToLast, orderByChild, query, ref, database } = await realtimeModules();
+    const snapshot = await get(query(
+      ref(database, 'publicPostsIndex'),
+      orderByChild('createdAt'),
+      endBefore(state.feedCursor.createdAt, state.feedCursor.id),
+      limitToLast(FEED_PAGE_SIZE),
     ));
-    if (snapshot.empty) {
+    const entries = Object.entries(snapshot.val() || {})
+      .sort((first, second) => Number(first[1]?.createdAt || 0) - Number(second[1]?.createdAt || 0));
+    if (!entries.length) {
       state.feedHasMore = false;
       return;
     }
 
-    state.feedCursor = snapshot.docs.at(-1);
-    state.feedHasMore = snapshot.docs.length === 20;
+    state.feedCursor = { id: entries[0][0], createdAt: Number(entries[0][1]?.createdAt || 0) };
+    state.feedHasMore = entries.length === FEED_PAGE_SIZE;
     const existingIds = new Set([
       ...state.feedNewestPosts.map((post) => post.id),
       ...state.feedOlderPosts.map((post) => post.id),
     ]);
-    const newPosts = snapshot.docs
-      .map(mapPost)
+    const newPosts = (await Promise.all(entries.slice().reverse().map(async ([id]) => {
+      const postSnapshot = await get(ref(database, `posts/${id}`));
+      return postSnapshot.exists() ? mapPost(id, postSnapshot.val()) : null;
+    })))
+      .filter(Boolean)
       .filter((post) => !state.hiddenPosts.has(post.id) && !existingIds.has(post.id));
     state.feedOlderPosts.push(...newPosts);
     window.posts = [...state.feedNewestPosts, ...state.feedOlderPosts];
@@ -841,6 +897,78 @@ async function loadOlderFeedPosts() {
     renderFeedPagination();
   });
   return state.feedPagePromise;
+}
+
+function getProfilePostsState(uid) {
+  let profileState = state.profilePostsByUid.get(uid);
+  if (!profileState) {
+    profileState = {
+      posts: [],
+      cursor: null,
+      hasMore: true,
+      loading: false,
+      error: false,
+      initialized: false,
+      request: null,
+    };
+    state.profilePostsByUid.set(uid, profileState);
+  }
+  return profileState;
+}
+
+async function loadProfilePosts(uid, older = false, retry = false) {
+  if (!uid) return;
+  const profileState = getProfilePostsState(uid);
+  if (profileState.request) return profileState.request;
+  if (older && (!profileState.hasMore || profileState.error && !retry)) return;
+  if (!older && profileState.initialized && !profileState.error && !retry) return;
+
+  profileState.loading = true;
+  profileState.error = false;
+  window.render?.();
+  profileState.request = (async () => {
+    const { endBefore, equalTo, get, limitToLast, orderByChild, query, ref, startAt, database } =
+      await realtimeModules();
+    const indexRef = ref(database, 'publicPostsIndex');
+    const profileQuery = older
+      ? query(indexRef, orderByChild('uid'), startAt(uid), endBefore(uid, profileState.cursor), limitToLast(FEED_PAGE_SIZE))
+      : query(indexRef, orderByChild('uid'), equalTo(uid), limitToLast(FEED_PAGE_SIZE));
+    const snapshot = await get(profileQuery);
+    const entries = [];
+    snapshot.forEach((postSnapshot) => {
+      entries.push([postSnapshot.key, postSnapshot.val()]);
+    });
+    if (entries.length) profileState.cursor = entries[0][0];
+    profileState.hasMore = entries.length === FEED_PAGE_SIZE;
+
+    const loadedPosts = await Promise.all(entries.slice().reverse().map(async ([id]) => {
+      const postSnapshot = await get(ref(database, `posts/${id}`));
+      if (!postSnapshot.exists()) return null;
+      const postData = postSnapshot.val();
+      if (String(postData.uid || postData.authorUid || '') !== uid ||
+          postData.privacy !== 'public') return null;
+      return mapPost(id, postData);
+    }));
+    const existingIds = new Set(profileState.posts.map((post) => post.id));
+    profileState.posts.push(...loadedPosts.filter((post) => post && !existingIds.has(post.id)));
+    profileState.initialized = true;
+    if (!entries.length) profileState.hasMore = false;
+    profileState.error = false;
+    void loadSavedPosts(profileState.posts, state.user).catch((error) => {
+      console.error('Could not load saved profile posts:', error);
+    });
+    void loadMyReactions(profileState.posts, state.user).catch((error) => {
+      console.error('Could not load profile post reactions:', error);
+    });
+  })().catch((error) => {
+    profileState.error = true;
+    console.error('Community profile posts could not be loaded:', error);
+  }).finally(() => {
+    profileState.loading = false;
+    profileState.request = null;
+    window.render?.();
+  });
+  return profileState.request;
 }
 
 function renderFeedPagination() {
@@ -873,39 +1001,38 @@ function renderFeedPagination() {
 }
 
 async function loadComments(post) {
-  const { collection, doc, getDoc, getDocs, limit, orderBy, query } = await modules();
-  const comments = query(
-    collection(db, 'posts', post.id, 'comments'),
-    orderBy('createdAt', 'desc'),
-    limit(30),
-  );
-  const snapshot = await getDocs(comments);
-  post.cm = snapshot.docs.map((comment) => {
-    const data = comment.data();
+  const { get, limitToLast, orderByChild, query, ref, database } = await realtimeModules();
+  const snapshot = await get(query(
+    ref(database, `comments/${post.id}`),
+    orderByChild('createdAt'),
+    limitToLast(30),
+  ));
+  const comments = Object.entries(snapshot.val() || {})
+    .sort((first, second) => Number(second[1]?.createdAt || 0) - Number(first[1]?.createdAt || 0))
+    .slice(0, 30);
+  post.cm = comments.map(([id, data]) => {
     return {
-      id: comment.id,
-      parentCommentId: String(data.parentCommentId || ''),
-      authorUid: String(data.authorUid || ''),
+      id,
+      parentCommentId: String(data.parentId || data.parentCommentId || ''),
+      authorUid: String(data.uid || data.authorUid || ''),
       by: String(data.authorName || 'Community member'),
       t: String(data.text || ''),
       time: timeAgo(data.createdAt),
-      createdAtMs: data.createdAt?.toMillis?.() || 0,
+      createdAtMs: Number(data.createdAt) || data.createdAt?.toMillis?.() || 0,
       rep: [],
       r: data.reactionCounts || {},
     };
   });
   if (state.user) {
     await Promise.all(post.cm.map(async (comment) => {
-      const reaction = await getDoc(doc(
-        db,
-        'posts',
-        post.id,
-        'comments',
-        comment.id,
-        'reactions',
-        state.user.uid,
-      ));
-      if (reaction.exists()) comment.my = reaction.data().type;
+      const reactionSnapshot = await get(ref(database, `commentReactions/${comment.id}`));
+      const reactions = reactionSnapshot.val() || {};
+      comment.r = Object.entries(reactions).reduce((counts, [, reaction]) => {
+        const type = MODERATION_REACTIONS.includes(reaction?.type) ? reaction.type : 'like';
+        counts[type] = (counts[type] || 0) + 1;
+        return counts;
+      }, {});
+      comment.my = reactions[state.user.uid]?.type || null;
     }));
   }
   const commentsById = new Map(post.cm.map((comment) => [comment.id, comment]));
@@ -934,15 +1061,19 @@ async function submitComment(form) {
   const input = form.querySelector('input');
   const text = input?.value.trim();
   if (!postId || !text) return;
+  if (text.length > 500) {
+    showError('Comments must be 500 characters or fewer.');
+    return;
+  }
   const button = form.querySelector('button[type="submit"],button:not([type])');
   if (button) button.disabled = true;
   try {
-    const result = await apiRequest('/api/create-comment', user, {
+    const result = await apiRequest('/api/create-community-comment', user, {
       postId,
       text,
-      ...(parentCommentId ? { parentCommentId } : {}),
+      parentCommentId,
     });
-    const post = window.posts.find((item) => item.id === postId);
+    const post = findCommunityPost(postId);
     if (post) {
       post.commentCount = Number(result.commentCount ?? post.commentCount + 1);
       post._commentsLoaded = false;
@@ -974,7 +1105,7 @@ async function toggleReaction(ref, selectedType, button) {
   }
   const [, , parentCommentId, replyId] = ref.split(':');
   const commentId = scope === 'c' ? parentCommentId : scope === 'r' ? replyId : '';
-  const post = window.posts.find((item) => item.id === postId);
+  const post = findCommunityPost(postId);
   if (!post) return;
   if (scope !== 'p') {
     const comment = post.cm
@@ -985,13 +1116,21 @@ async function toggleReaction(ref, selectedType, button) {
     const nextType = comment.my === type ? null : type;
     if (button) button.disabled = true;
     try {
-      const result = await apiRequest('/api/toggle-comment-reaction', user, {
-        postId,
-        commentId,
-        type: nextType,
-      });
-      comment.r = result.reactionCounts || {};
-      comment.my = result.type || null;
+      const { get, ref: databaseRef, remove, set, database } = await realtimeModules();
+      const reactionRef = databaseRef(database, `commentReactions/${commentId}/${user.uid}`);
+      if (nextType) {
+        await set(reactionRef, { type: nextType, createdAt: Date.now() });
+      } else {
+        await remove(reactionRef);
+      }
+      const reactionsSnapshot = await get(databaseRef(database, `commentReactions/${commentId}`));
+      const reactions = reactionsSnapshot.val() || {};
+      comment.r = Object.entries(reactions).reduce((counts, [, reaction]) => {
+        const reactionType = MODERATION_REACTIONS.includes(reaction?.type) ? reaction.type : 'like';
+        counts[reactionType] = (counts[reactionType] || 0) + 1;
+        return counts;
+      }, {});
+      comment.my = nextType;
       window.render?.();
     } catch (error) {
       console.error('Community comment reaction failed:', error);
@@ -1007,9 +1146,13 @@ async function toggleReaction(ref, selectedType, button) {
   state.pendingReactions.add(postId);
   if (button) button.disabled = true;
   try {
-    const desiredType = post.my === type ? null : type;
-    const result = await apiRequest('/api/toggle-reaction', user, { postId, type: desiredType });
-    post.likeCount = Number(result.likeCount);
+    const previousType = post.my || null;
+    const desiredType = previousType === type ? null : type;
+    const result = await apiRequest('/api/toggle-community-reaction', user, {
+      postId,
+      type: desiredType,
+    });
+    post.likeCount = Number(result.likeCount ?? post.likeCount);
     post.my = result.type || null;
     let reactionCache = state.reactionCacheByUid.get(user.uid);
     if (!reactionCache) {
@@ -1039,12 +1182,13 @@ function updateUploadProgress(percent, label) {
   bar.setAttribute('aria-valuenow', String(value));
 }
 
-function uploadToCloudinary(url, form, expectedPublicId, onProgress) {
+function uploadToCloudinary(url, form, expectedPublicId, onProgress, timeout) {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     request.open('POST', url);
+    request.timeout = timeout;
     request.upload.addEventListener('progress', (event) => {
-      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+      if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100));
     });
     request.addEventListener('load', () => {
       let uploaded;
@@ -1063,19 +1207,27 @@ function uploadToCloudinary(url, form, expectedPublicId, onProgress) {
     request.addEventListener('error', () => reject(new Error(
       'Media upload failed. Check your internet connection and try again.',
     )));
+    request.addEventListener('timeout', () => reject(new Error('Media upload timed out. Please try again.')));
     request.addEventListener('abort', () => reject(new Error('Media upload was interrupted.')));
     request.send(form);
   });
 }
 
 async function uploadMedia(file, user, kind, onProgress) {
+  let uploadFile = file;
+  if (kind === 'image') {
+    const prepared = await prepareCloudinaryImage(file);
+    uploadFile = prepared.file;
+  } else {
+    validateCloudinaryVideo(file);
+  }
   const signed = await apiRequest('/api/sign-upload', user, {
     kind,
-    mimeType: file.type,
-    size: file.size,
+    mimeType: uploadFile.type,
+    size: uploadFile.size,
   });
   const form = new FormData();
-  form.append('file', file);
+  form.append('file', uploadFile);
   form.append('api_key', signed.apiKey);
   form.append('timestamp', String(signed.timestamp));
   form.append('signature', signed.signature);
@@ -1083,11 +1235,12 @@ async function uploadMedia(file, user, kind, onProgress) {
   form.append('public_id', signed.publicId);
   form.append('overwrite', 'false');
   form.append('allowed_formats', signed.allowedFormats);
-  const uploaded = await uploadToCloudinary(
+  await uploadToCloudinary(
     `https://api.cloudinary.com/v1_1/${signed.cloudName}/${signed.resourceType}/upload`,
     form,
     signed.publicId,
     onProgress,
+    kind === 'video' ? 300_000 : 120_000,
   );
   let verified;
   try {
@@ -1127,6 +1280,7 @@ async function createPost() {
   const externalMediaURL = draft.vid && draft.vid.p !== 'file'
     ? String(draft.vid.url || '').replace(/^http:/i, 'https:')
     : '';
+  const backgroundIndex = Number(draft.bg);
   const isUploadedVideo = draft.vid?.p === 'file';
   if (draft.aud !== undefined && draft.aud !== 0) {
     showError('Community posts are public. Choose Public to continue.');
@@ -1144,14 +1298,8 @@ async function createPost() {
   const originalLabel = button.textContent;
   button.disabled = true;
   button.textContent = 'Posting...';
-  let uploadedMedia;
+  let uploadedMedia = null;
   try {
-    const { doc, getDoc } = await modules();
-    const rate = await getDoc(doc(db, 'writeRates', user.uid));
-    const lastPostAt = rate.data()?.lastPostAt?.toMillis?.() || 0;
-    if (Date.now() - lastPostAt < 10000) {
-      throw new Error('Please wait a few seconds before sharing another post.');
-    }
     if (selectedFile) {
       const maxBytes = selectedFile.type.startsWith('image/') ? 5 * 1024 * 1024 : 100 * 1024 * 1024;
       const supportedTypes = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm'];
@@ -1165,31 +1313,16 @@ async function createPost() {
       });
       updateUploadProgress(100, 'Finishing your post...');
     }
-    const {
-      collection,
-      serverTimestamp,
-      writeBatch,
-    } = await modules();
-    const postRef = doc(collection(db, 'posts'));
-    const batch = writeBatch(db);
-    const profile = state.profile || {};
-    const post = {
-      authorUid: user.uid,
-      authorName: getDisplayName(user, profile),
-      authorPhoto: String(profile.profilePicture || profile.photoURL || user.photoURL || ''),
+    await apiRequest('/api/create-community-post', user, {
       text,
-      postType: 'post',
-      likeCount: 0,
-      commentCount: 0,
-      createdAt: serverTimestamp(),
-    };
-    if (uploadedMedia) Object.assign(post, uploadedMedia);
-    if (externalMediaURL) post.externalMediaURL = externalMediaURL;
-    if (draft.feel) post.feel = String(draft.feel).slice(0, 80);
-    if (draft.bg && !uploadedMedia && !externalMediaURL) post.background = String(draft.bg).slice(0, 100);
-    batch.set(postRef, post);
-    batch.set(doc(db, 'writeRates', user.uid), { lastPostAt: serverTimestamp() }, { merge: true });
-    await batch.commit();
+      mediaAssetId: uploadedMedia?.mediaAssetId || '',
+      externalMediaURL,
+      feel: String(draft.feel || '').slice(0, 80),
+      background: !uploadedMedia && !externalMediaURL &&
+        Number.isInteger(backgroundIndex) && backgroundIndex >= 0 && backgroundIndex < 5
+        ? String(backgroundIndex)
+        : '',
+    });
     window.draft = { img: null, vid: null, txt: '', feel: '', bg: -1, aud: 0 };
     state.file = null;
     document.querySelector('#ovM')?.classList.remove('on');
@@ -1198,19 +1331,8 @@ async function createPost() {
     showError('Post shared.');
   } catch (error) {
     console.error('Community post failed:', error);
-    if (uploadedMedia?.mediaPublicId) {
-      try {
-        await apiRequest('/api/delete-media', user, {
-          publicId: uploadedMedia.mediaPublicId,
-          resourceType: uploadedMedia.mediaType,
-        });
-      } catch (cleanupError) {
-        console.error('Uploaded media cleanup failed:', cleanupError);
-        showError(`${error.message || 'Post could not be shared.'} Uploaded media cleanup also failed.`);
-        return;
-      }
-    }
-    showError(error.message || 'Post could not be shared.');
+    const message = error.message || 'Post could not be shared.';
+    showError(uploadedMedia ? `${message} Uploaded media may remain in Cloudinary.` : message);
   } finally {
     const progress = document.querySelector('#cpUploadProgress');
     if (progress) progress.hidden = true;
@@ -1224,28 +1346,21 @@ async function createPost() {
 async function deletePost(post, button) {
   const user = requireUser();
   if (!user || !post || post.authorUid !== user.uid) return;
+  if (!window.confirm('Delete this post, its media, likes, and comments? This cannot be undone.')) return;
   if (button) button.disabled = true;
   try {
-    try {
-      await apiRequest('/api/delete-post', user, { postId: post.id });
-    } catch (error) {
-      console.error('Community post deletion failed:', error);
-      showError(error.message || 'Post could not be deleted.');
-      return;
-    }
-    if (post.mediaPublicId && ['image', 'video'].includes(post.mediaType)) {
-      try {
-        await apiRequest('/api/delete-media', user, {
-          publicId: post.mediaPublicId,
-          resourceType: post.mediaType,
-        });
-      } catch (error) {
-        console.error('Deleted post media cleanup failed:', error);
-        showError(`Post deleted, but media cleanup failed: ${error.message}`);
-        return;
-      }
-    }
-    showError('Post deleted.');
+    await apiRequest('/api/delete-community-post', user, { postId: post.id });
+    state.feedNewestPosts = state.feedNewestPosts.filter((item) => item.id !== post.id);
+    state.feedOlderPosts = state.feedOlderPosts.filter((item) => item.id !== post.id);
+    window.posts = window.posts.filter((item) => item.id !== post.id);
+    state.profilePostsByUid.forEach((profileState) => {
+      profileState.posts = profileState.posts.filter((item) => item.id !== post.id);
+    });
+    window.render?.();
+    showError('Post, media, likes, and comments deleted.');
+  } catch (error) {
+    console.error('Community post deletion failed:', error);
+    showError(error.message || 'Post could not be deleted.');
   } finally {
     if (button?.isConnected) button.disabled = false;
   }
@@ -1279,8 +1394,8 @@ async function savePostEdit(post, textarea, button) {
   }
   button.disabled = true;
   try {
-    const { doc, serverTimestamp, updateDoc } = await modules();
-    await updateDoc(doc(db, 'posts', post.id), { text, updatedAt: serverTimestamp() });
+    const { database, ref, update } = await realtimeModules();
+    await update(ref(database, `posts/${post.id}`), { text, updatedAt: Date.now() });
     post.txt = text;
     document.querySelector('#ovM')?.classList.remove('on');
     window.render?.();
@@ -1296,17 +1411,20 @@ async function savePostEdit(post, textarea, button) {
 async function deleteComment(postId, commentId, button) {
   const user = requireUser();
   if (!user) return;
-  const post = window.posts.find((item) => item.id === postId);
-  const comment = post?.cm.find((item) => item.id === commentId);
+  const post = findCommunityPost(postId);
+  const comment = post?.cm.flatMap((item) => [item, ...(item.rep || [])])
+    .find((item) => item.id === commentId);
   if (!post || !comment || comment.authorUid !== user.uid) {
     showError('You can delete only your own comments.');
     return;
   }
   button.disabled = true;
   try {
-    const result = await apiRequest('/api/delete-comment', user, { postId, commentId });
-    post.cm = post.cm.filter((item) => item.id !== commentId);
-    post.commentCount = Number(result.commentCount);
+    const result = await apiRequest('/api/delete-community-comment', user, { postId, commentId });
+    post.commentCount = Number(result.commentCount ?? Math.max(0, post.commentCount - 1));
+    post._commentsLoaded = false;
+    post._commentsLoading = false;
+    if (post.open) await loadComments(post);
     window.render?.();
     showError('Comment deleted.');
   } catch (error) {
@@ -1621,12 +1739,15 @@ async function saveProfile() {
 }
 
 async function openProfile(name) {
-  if (name === window.me && state.profile) return state.profile;
-  let uid = window.communityNameToUid[name] ||
+  let uid = name === window.me && state.user
+    ? state.user.uid
+    : window.communityNameToUid[name] ||
     [...state.namesByUid.entries()].find(([, displayName]) => displayName === name)?.[0];
   try {
     const { collection, doc, getDoc, limit, query, where, getDocs } = await modules();
-    let profile = uid ? state.profilesByUid.get(uid) : null;
+    let profile = name === window.me && state.profile
+      ? state.profile
+      : uid ? state.profilesByUid.get(uid) : null;
     if (!profile && uid) {
       const snapshot = await getDoc(doc(db, 'publicProfiles', uid));
       if (snapshot.exists()) profile = snapshot.data();
@@ -1661,12 +1782,14 @@ async function openProfile(name) {
         window.fol[displayName] = follow.exists() ||
           (Array.isArray(profile.followers) && profile.followers.includes(state.user.uid));
       }
+      if (uid) await loadProfilePosts(uid);
       return profile;
     }
     return null;
   } catch (error) {
     console.error('Community profile could not be loaded:', error);
     showError('Profile details could not be loaded.');
+    if (uid) await loadProfilePosts(uid);
     return null;
   }
 }
@@ -1676,6 +1799,16 @@ window.communityGetProfile = (name) => {
   const uid = window.communityNameToUid[name] ||
     [...state.namesByUid.entries()].find(([, displayName]) => displayName === name)?.[0];
   return uid ? state.profilesByUid.get(uid) || null : null;
+};
+window.communityGetProfilePosts = (uid) => getProfilePostsState(uid).posts;
+window.communityGetProfilePostsState = (uid) => {
+  const profileState = getProfilePostsState(uid);
+  return {
+    loading: profileState.loading || !profileState.initialized,
+    error: profileState.error,
+    hasMore: profileState.hasMore,
+    initialized: profileState.initialized,
+  };
 };
 window.communityLoadProfile = openProfile;
 
@@ -1710,6 +1843,9 @@ async function initializeCommunityMessenger() {
       window.tab = 'profile';
       window.ptab = 'posts';
       window.render?.();
+      void openProfile(name).finally(() => {
+        if (window.tab === 'profile' && window.pu === name) window.render?.();
+      });
     },
   });
   await communityMessenger.setUser(state.user, state.profile);
@@ -1718,6 +1854,19 @@ async function initializeCommunityMessenger() {
 function interceptClick(event) {
   const target = event.target instanceof Element ? event.target : null;
   if (!target) return;
+
+  const profilePostsButton = target.closest('[data-community-profile-more],[data-community-profile-retry]');
+  if (profilePostsButton) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void loadProfilePosts(
+      profilePostsButton.dataset.profileUid,
+      profilePostsButton.hasAttribute('data-community-profile-more') ||
+        profilePostsButton.dataset.profileOlder === 'true',
+      profilePostsButton.hasAttribute('data-community-profile-retry'),
+    );
+    return;
+  }
 
   const youtubePreview = target.closest('[data-play][data-pp="yt"]');
   if (youtubePreview) {
@@ -1786,7 +1935,7 @@ function interceptClick(event) {
   if (reactionToggle) {
     event.preventDefault();
     event.stopImmediatePropagation();
-    const post = window.posts.find((item) => `p:${item.id}` === reactionToggle.dataset.rx);
+    const post = findCommunityPost(reactionToggle.dataset.rx.replace(/^p:/, ''));
     void toggleReaction(reactionToggle.dataset.rx, post?.my || 'like', reactionToggle);
     return;
   }
@@ -1830,7 +1979,7 @@ function interceptClick(event) {
     event.preventDefault();
     event.stopImmediatePropagation();
     const [scope, postId, commentId] = replyButton.dataset.rp.split(':');
-    const post = window.posts.find((item) => item.id === postId);
+    const post = findCommunityPost(postId);
     const comment = post?.cm.find((item) => item.id === commentId);
     if (scope !== 'c' || !comment) {
       showError('Replies can be added to a comment, not another reply.');
@@ -1851,7 +2000,7 @@ function interceptClick(event) {
   }
   const commentToggle = target.closest('[data-tc]');
   if (commentToggle) {
-    const post = window.posts.find((item) => item.id === commentToggle.dataset.tc);
+    const post = findCommunityPost(commentToggle.dataset.tc);
     if (!post) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -1870,7 +2019,7 @@ function interceptClick(event) {
   const menuAction = target.closest('[data-mn]');
   if (menuAction) {
     const [action, postId] = menuAction.dataset.mn.split(':');
-    const post = window.posts.find((item) => item.id === postId);
+    const post = findCommunityPost(postId);
     if (action === 'del' && post) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -1910,6 +2059,9 @@ function interceptClick(event) {
       event.stopImmediatePropagation();
       state.hiddenPosts.add(post.id);
       window.posts = window.posts.filter((item) => item.id !== post.id);
+      state.profilePostsByUid.forEach((profileState) => {
+        profileState.posts = profileState.posts.filter((item) => item.id !== post.id);
+      });
       window.render?.();
       showError('Post hidden for this session.');
       return;
@@ -1920,12 +2072,13 @@ function interceptClick(event) {
     const name = profileLink.dataset.u;
     event.preventDefault();
     event.stopImmediatePropagation();
+    window.pu = name;
+    window.tab = 'profile';
+    window.ptab = 'posts';
+    window.render?.();
     void openProfile(name).finally(() => {
       document.querySelector('#ovM')?.classList.remove('on');
       document.querySelector('#ovS')?.classList.remove('on');
-      window.pu = name;
-      window.tab = 'profile';
-      window.ptab = 'posts';
       window.render?.();
     });
     return;
@@ -2017,6 +2170,7 @@ if (!isFirebaseConfigured) {
       state.savedPostRequestsByUid.clear();
       state.reactionCacheByUid.clear();
       state.reactionRequests.clear();
+      state.profilePostsByUid.clear();
     }
     state.user = user;
     if (communityMessenger) {

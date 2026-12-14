@@ -65,10 +65,15 @@ test('local Community social APIs are routed and reject unauthenticated actions'
   assert.equal(preflight.headers.get('access-control-allow-origin'), origin);
 
   for (const path of [
+    '/api/create-community-post',
+    '/api/create-community-comment',
+    '/api/delete-community-comment',
+    '/api/toggle-community-reaction',
     '/api/toggle-reaction',
     '/api/delete-comment',
     '/api/toggle-follow',
     '/api/delete-post',
+    '/api/delete-community-post',
   ]) {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, {
       method: 'POST',

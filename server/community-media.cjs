@@ -4,6 +4,7 @@ const { isAbsolute, resolve } = require('node:path');
 const { getApps, initializeApp, cert } = require('firebase-admin/app');
 const { getAppCheck } = require('firebase-admin/app-check');
 const { getAuth } = require('firebase-admin/auth');
+const { getDatabase, ServerValue } = require('firebase-admin/database');
 const { FieldValue, getFirestore } = require('firebase-admin/firestore');
 
 const IMAGE_LIMIT = 5 * 1024 * 1024;
@@ -11,9 +12,11 @@ const VIDEO_LIMIT = 100 * 1024 * 1024;
 const REEL_LIMIT = 60 * 1024 * 1024;
 const SOCIAL_ACTION_INTERVAL_MS = 300;
 const PRODUCTION_ORIGIN = 'https://codewithsiam.vercel.app';
+const FIREBASE_DATABASE_URL = 'https://mylatestweb-fd3d7-default-rtdb.asia-southeast1.firebasedatabase.app';
 
 function firebaseAdmin() {
-  if (!getApps().some((app) => app.name === '[DEFAULT]')) {
+  let app = getApps().find((item) => item.name === '[DEFAULT]');
+  if (!app) {
     const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
     if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT is not configured.');
     let serviceAccount;
@@ -30,9 +33,16 @@ function firebaseAdmin() {
       throw new Error('FIREBASE_SERVICE_ACCOUNT is missing required service-account fields.');
     }
     serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
-    initializeApp({ credential: cert(serviceAccount) });
+    app = initializeApp({
+      credential: cert(serviceAccount),
+      databaseURL: process.env.FIREBASE_DATABASE_URL || FIREBASE_DATABASE_URL,
+    });
   }
-  return { auth: getAuth(), db: getFirestore() };
+  return {
+    auth: getAuth(app),
+    db: getFirestore(app),
+    realtime: getDatabase(app),
+  };
 }
 
 function isCommunityIdentityAllowed(decoded) {
@@ -70,7 +80,7 @@ async function authenticate(request, { requireRecentAuth = false } = {}) {
     error.status = 401;
     throw error;
   }
-  const { auth, db } = firebaseAdmin();
+  const { auth, db, realtime } = firebaseAdmin();
   let decoded;
   try {
     decoded = await auth.verifyIdToken(match[1], true);
@@ -111,7 +121,7 @@ async function authenticate(request, { requireRecentAuth = false } = {}) {
       throw error;
     }
   }
-  return { uid: decoded.uid, db };
+  return { uid: decoded.uid, db, realtime, decoded };
 }
 
 function json(response, status, body) {
@@ -339,6 +349,7 @@ module.exports = {
   IMAGE_LIMIT,
   VIDEO_LIMIT,
   REEL_LIMIT,
+  ServerValue,
   PRODUCTION_ORIGIN,
   authenticate,
   assertAllowedKeys,
