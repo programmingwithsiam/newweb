@@ -2,6 +2,7 @@ const {
   authenticate,
   assertAllowedKeys,
   fail,
+  isCommunityAdmin,
   json,
   parseJsonBody,
   setCors,
@@ -26,20 +27,27 @@ module.exports = async function handler(request, response) {
   try {
     const body = parseJsonBody(request);
     assertAllowedKeys(body, ['postId', 'commentId']);
-    const { uid, realtime } = await authenticate(request);
+    const { uid, db, realtime } = await authenticate(request);
+    const isAdmin = await isCommunityAdmin(db, uid);
     const postId = typeof body.postId === 'string' ? body.postId : '';
     const commentId = typeof body.commentId === 'string' ? body.commentId : '';
     if (!RTDB_KEY_PATTERN.test(postId) || !RTDB_KEY_PATTERN.test(commentId)) {
       return json(response, 400, { error: 'Post or comment ID is invalid.' });
     }
 
-    const { postRef } = await getAccessibleCommunityPost(realtime, uid, postId);
+    let postRef;
+    if (isAdmin) {
+      postRef = realtime.ref(`posts/${postId}`);
+      if (!(await postRef.get()).exists()) return json(response, 404, { error: 'Post not found.' });
+    } else {
+      ({ postRef } = await getAccessibleCommunityPost(realtime, uid, postId));
+    }
     const commentsRef = realtime.ref(`comments/${postId}`);
     const commentsSnapshot = await commentsRef.get();
     const comments = commentsSnapshot.val() || {};
     const target = comments[commentId];
     if (!target) return json(response, 404, { error: 'Comment not found.' });
-    if (target.uid !== uid) {
+    if (target.uid !== uid && !isAdmin) {
       return json(response, 403, { error: 'You can delete only your own comments.' });
     }
 
@@ -56,7 +64,7 @@ module.exports = async function handler(request, response) {
     for (const id of commentIds) {
       const commentRef = commentsRef.child(id);
       const result = await commentRef.transaction((current) => {
-        const isOwnedTarget = id !== commentId || current?.uid === uid;
+        const isOwnedTarget = id !== commentId || current?.uid === uid || isAdmin;
         const isTargetOrReply = id === commentId ||
           current?.parentId === commentId || current?.parentCommentId === commentId;
         return current && isOwnedTarget && isTargetOrReply ? null : undefined;

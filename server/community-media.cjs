@@ -200,6 +200,28 @@ function consumeSocialActionRate(transaction, reference, snapshot, field) {
   else transaction.create(reference, update);
 }
 
+async function isCommunityAdmin(db, uid) {
+  const snapshot = await db.doc(`admins/${uid}`).get();
+  return snapshot.exists;
+}
+
+async function consumeCommunityWriteRate(db, uid, collectionName, field, intervalMs, message) {
+  const rateRef = db.doc(`${collectionName}/${uid}`);
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(rateRef);
+    const timestamp = snapshot.data()?.[field];
+    const lastAt = typeof timestamp?.toMillis === 'function'
+      ? timestamp.toMillis()
+      : timestamp instanceof Date ? timestamp.getTime() : Number(timestamp) || 0;
+    if (Date.now() - lastAt < intervalMs) {
+      const error = new Error(message);
+      error.status = 429;
+      throw error;
+    }
+    transaction.set(rateRef, { [field]: new Date() }, { merge: true });
+  });
+}
+
 async function cloudinaryResource(publicId, resourceType) {
   const { cloud, key, secret } = cloudinaryConfig();
   const url = new URL(`https://api.cloudinary.com/v1_1/${cloud}/resources/${resourceType}/upload`);
@@ -356,12 +378,14 @@ module.exports = {
   cloudinaryConfig,
   cloudinarySignature,
   cloudinaryResource,
+  consumeCommunityWriteRate,
   consumeSocialActionRate,
   destroyCloudinaryResource,
   deleteUserMedia,
   deleteOwnedDocuments,
   firebaseAdmin,
   fail,
+  isCommunityAdmin,
   isCommunityIdentityAllowed,
   isAppCheckRequired,
   json,

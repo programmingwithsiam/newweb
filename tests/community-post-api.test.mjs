@@ -11,6 +11,7 @@ function createMemoryFirestore(initial = {}) {
     documents,
     doc(path) {
       return {
+        path,
         async get() {
           const value = documents.get(path);
           return { exists: value !== undefined, data: () => value && structuredClone(value) };
@@ -19,6 +20,23 @@ function createMemoryFirestore(initial = {}) {
           documents.delete(path);
         },
       };
+    },
+    async runTransaction(work) {
+      return work({
+        async get(reference) {
+          const value = documents.get(reference.path);
+          return { exists: value !== undefined, data: () => value && structuredClone(value) };
+        },
+        set(reference, value, options = {}) {
+          documents.set(reference.path, options.merge
+            ? { ...documents.get(reference.path), ...value }
+            : value);
+        },
+        create(reference, value) {
+          if (documents.has(reference.path)) throw new Error('Document already exists.');
+          documents.set(reference.path, value);
+        },
+      });
     },
   };
 }
@@ -74,6 +92,9 @@ async function invoke(handler, body) {
 
 test('create community post writes an authenticated text post and trusted profile data', async (t) => {
   const originalAuthenticate = media.authenticate;
+  const originalNow = Date.now;
+  let now = Date.now();
+  Date.now = () => now;
   const db = createMemoryFirestore({
     'publicProfiles/alice': { name: 'Alice Profile', photoURL: 'https://example.com/alice.jpg' },
   });
@@ -89,6 +110,7 @@ test('create community post writes an authenticated text post and trusted profil
   const handler = require(handlerPath);
   t.after(() => {
     media.authenticate = originalAuthenticate;
+    Date.now = originalNow;
     delete require.cache[handlerPath];
   });
 
@@ -102,11 +124,13 @@ test('create community post writes an authenticated text post and trusted profil
   assert.equal(realtime.values.get('publicPostsIndex/new-post').uid, 'alice');
   assert.equal(realtime.values.get('userPosts/alice/new-post'), true);
 
+  assert.equal((await invoke(handler, { text: 'Too soon' })).status, 429);
   const invalidBackground = await invoke(handler, {
     text: 'Post with invalid background',
     background: 'linear-gradient(90deg, red, blue)',
   });
   assert.equal(invalidBackground.status, 400);
+  db.documents.set('writeRates/alice', { lastPostAt: new Date(now - 10_000) });
   const styledPost = await invoke(handler, { text: 'Post with background', background: '2' });
   assert.equal(styledPost.status, 201);
   assert.equal(realtime.values.get('posts/new-post').background, '10b981,#0ea5e9');
@@ -203,6 +227,45 @@ test('post owner deletion removes media, likes, comments, and feed indexes', asy
   ]) {
     assert.equal(realtime.values.has(path), false, `${path} should be removed`);
   }
+});
+
+test('Community admins can remove posts without taking ownership of their media', async (t) => {
+  const original = {
+    authenticate: media.authenticate,
+    destroyCloudinaryResource: media.destroyCloudinaryResource,
+  };
+  const publicId = 'users/author/image/upload-1';
+  const assetId = media.mediaAssetId(publicId);
+  const db = createMemoryFirestore({
+    'admins/moderator': { enabled: true },
+    [`mediaAssets/${assetId}`]: { ownerUid: 'author', publicId, resourceType: 'image' },
+  });
+  const realtime = createMemoryRealtime({
+    'posts/post-1': {
+      uid: 'author',
+      mediaAssetId: assetId,
+      mediaPublicId: publicId,
+      mediaType: 'image',
+    },
+    'userPosts/author/post-1': true,
+    'publicPostsIndex/post-1': { uid: 'author' },
+  });
+  let destroyed;
+  media.authenticate = async () => ({ uid: 'moderator', db, realtime });
+  media.destroyCloudinaryResource = async (...args) => { destroyed = args; };
+  const handlerPath = require.resolve('../server/handlers/delete-community-post.cjs');
+  delete require.cache[handlerPath];
+  const handler = require(handlerPath);
+  t.after(() => {
+    media.authenticate = original.authenticate;
+    media.destroyCloudinaryResource = original.destroyCloudinaryResource;
+    delete require.cache[handlerPath];
+  });
+
+  assert.equal((await invoke(handler, { postId: 'post-1' })).status, 200);
+  assert.deepEqual(destroyed, [publicId, 'image']);
+  assert.equal(realtime.values.has('userPosts/author/post-1'), false);
+  assert.equal(realtime.values.has('posts/post-1'), false);
 });
 
 test('non-owners cannot delete another user’s community post', async (t) => {

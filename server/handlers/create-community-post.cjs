@@ -4,6 +4,7 @@ const {
   ServerValue,
   authenticate,
   assertAllowedKeys,
+  consumeCommunityWriteRate,
   fail,
   json,
   mediaAssetId: createMediaAssetId,
@@ -174,6 +175,14 @@ module.exports = async function handler(request, response) {
       post.background = POST_BACKGROUNDS[backgroundIndex];
     }
 
+    await consumeCommunityWriteRate(
+      db,
+      uid,
+      'writeRates',
+      'lastPostAt',
+      10_000,
+      'Please wait 10 seconds before creating another post.',
+    );
     const updates = {
       [`posts/${postId}`]: post,
       [`publicPostsIndex/${postId}`]: { uid, createdAt: ServerValue.TIMESTAMP },

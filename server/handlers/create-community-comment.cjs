@@ -2,6 +2,7 @@ const {
   ServerValue,
   authenticate,
   assertAllowedKeys,
+  consumeCommunityWriteRate,
   fail,
   json,
   parseJsonBody,
@@ -46,6 +47,14 @@ module.exports = async function handler(request, response) {
         return json(response, 404, { error: 'Reply target not found.' });
       }
     }
+    await consumeCommunityWriteRate(
+      db,
+      uid,
+      'commentRates',
+      'lastCommentAt',
+      2_000,
+      'Please wait 2 seconds before commenting again.',
+    );
     const profileSnapshot = await db.doc(`publicProfiles/${uid}`).get();
     const profile = profileSnapshot.data() || {};
     const commentRef = realtime.ref(`comments/${postId}`).push();

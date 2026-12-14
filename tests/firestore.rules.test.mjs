@@ -143,6 +143,29 @@ test('public profiles are readable but private account documents and role change
   await assertFails(setDoc(doc(alice, 'admins', 'alice'), { enabled: true }));
 });
 
+test('Community reports can only be created by the server and handled by admins', async () => {
+  const alice = userDb('alice');
+  const report = {
+    reporterUid: 'alice',
+    targetType: 'post',
+    targetId: 'post-1',
+    reason: 'spam',
+    createdAt: serverTimestamp(),
+    status: 'open',
+  };
+  await assertFails(setDoc(doc(alice, 'reports', 'client-report'), report));
+
+  await environment.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'admins', 'bob'), { enabled: true });
+    await setDoc(doc(db, 'reports', 'server-report'), report);
+  });
+  await assertFails(updateDoc(doc(alice, 'reports', 'server-report'), { status: 'resolved' }));
+  await assertSucceeds(updateDoc(doc(userDb('bob'), 'reports', 'server-report'), {
+    status: 'resolved',
+  }));
+});
+
 test('users can create private profiles but cannot claim another role or email', async () => {
   const user = userDb('new-user');
   await assertSucceeds(setDoc(doc(user, 'users', 'new-user'), {

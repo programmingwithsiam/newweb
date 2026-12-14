@@ -8,13 +8,63 @@ const media = require('../server/community-media.cjs');
 function createMemoryFirestore(initial = {}) {
   const documents = new Map(Object.entries(initial));
   return {
+    documents,
     doc(path) {
       return {
+        path,
         async get() {
           const value = documents.get(path);
           return { exists: value !== undefined, data: () => value && structuredClone(value) };
         },
+        async update(value) {
+          documents.set(path, { ...documents.get(path), ...value });
+        },
       };
+    },
+    collection(name) {
+      const filters = [];
+      const query = {
+        where(field, operator, value) {
+          filters.push([field, operator, value]);
+          return query;
+        },
+        orderBy() {
+          return query;
+        },
+        limit() {
+          return query;
+        },
+        async get() {
+          const docs = [...documents.entries()]
+            .filter(([path, value]) => path.startsWith(`${name}/`) &&
+              filters.every(([field, operator, expected]) =>
+                operator !== '==' || value[field] === expected
+              ))
+            .map(([path, value]) => ({
+              id: path.slice(name.length + 1),
+              data: () => value,
+            }));
+          return { docs };
+        },
+      };
+      return query;
+    },
+    async runTransaction(work) {
+      return work({
+        async get(reference) {
+          const value = documents.get(reference.path);
+          return { exists: value !== undefined, data: () => value && structuredClone(value) };
+        },
+        set(reference, value, options = {}) {
+          documents.set(reference.path, options.merge
+            ? { ...documents.get(reference.path), ...value }
+            : value);
+        },
+        create(reference, value) {
+          if (documents.has(reference.path)) throw new Error('Document already exists.');
+          documents.set(reference.path, value);
+        },
+      });
     },
   };
 }
@@ -139,6 +189,7 @@ test('create community comment trusts server profile and rejects invalid input',
     createdAt: { '.sv': 'timestamp' },
   });
   assert.equal(realtime.root.posts['post-1'].commentCount, 1);
+  assert.equal((await invoke(handler, { postId: 'post-1', text: 'Too soon' })).status, 429);
 
   assert.equal((await invoke(handler, { postId: 'post-1', text: 'x'.repeat(501) })).status, 400);
   assert.equal((await invoke(handler, {
@@ -209,4 +260,56 @@ test('users cannot delete another user’s comment', async (t) => {
 
   assert.equal((await invoke(handler, { postId: 'post-1', commentId: 'comment-1' })).status, 403);
   assert.equal(realtime.root.comments['post-1']['comment-1'].uid, 'bob');
+});
+
+test('Community admins can delete comments on otherwise inaccessible posts', async (t) => {
+  const db = createMemoryFirestore({ 'admins/moderator': { enabled: true } });
+  const realtime = createMemoryRealtime({
+    posts: { 'private-post': { uid: 'author', privacy: 'friends', commentCount: 1 } },
+    comments: { 'private-post': { 'comment-1': { uid: 'bob', text: 'Reported' } } },
+  });
+  const handler = loadHandler('../server/handlers/delete-community-comment.cjs', t, {
+    uid: 'moderator',
+    db,
+    realtime,
+  });
+
+  assert.deepEqual((await invoke(handler, {
+    postId: 'private-post',
+    commentId: 'comment-1',
+  })).body, { deleted: true, commentCount: 0 });
+  assert.equal(realtime.root.comments['private-post']['comment-1'], undefined);
+});
+
+test('Community content reports are deduplicated and admins can review and resolve them', async (t) => {
+  const db = createMemoryFirestore();
+  const realtime = createMemoryRealtime({
+    posts: { 'post-1': { uid: 'bob', authorName: 'Bob', text: 'Reported post', privacy: 'public' } },
+  });
+  const reportHandler = loadHandler('../server/handlers/report-community-content.cjs', t, { db, realtime });
+  const report = await invoke(reportHandler, {
+    targetType: 'post',
+    postId: 'post-1',
+    reason: 'spam',
+  });
+  assert.equal(report.status, 201);
+  assert.equal((await invoke(reportHandler, {
+    targetType: 'post',
+    postId: 'post-1',
+    reason: 'spam',
+  })).status, 409);
+
+  db.documents.set('admins/alice', { enabled: true });
+  const listHandler = loadHandler('../server/handlers/list-community-reports.cjs', t, { db, realtime });
+  const reports = await invoke(listHandler, {});
+  assert.equal(reports.status, 200);
+  assert.equal(reports.body.reports.length, 1);
+  assert.equal(reports.body.reports[0].targetText, 'Reported post');
+
+  const resolveHandler = loadHandler('../server/handlers/resolve-community-report.cjs', t, { db, realtime });
+  assert.deepEqual((await invoke(resolveHandler, {
+    reportId: report.body.reportId,
+    status: 'resolved',
+  })).body, { resolved: true, status: 'resolved' });
+  assert.equal(db.documents.get(`reports/${report.body.reportId}`).status, 'resolved');
 });

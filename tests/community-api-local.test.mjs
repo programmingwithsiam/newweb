@@ -74,6 +74,9 @@ test('local Community social APIs are routed and reject unauthenticated actions'
     '/api/toggle-follow',
     '/api/delete-post',
     '/api/delete-community-post',
+    '/api/report-community-content',
+    '/api/list-community-reports',
+    '/api/resolve-community-report',
   ]) {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, {
       method: 'POST',

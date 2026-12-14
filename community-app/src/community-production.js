@@ -1350,19 +1350,252 @@ async function deletePost(post, button) {
   if (button) button.disabled = true;
   try {
     await apiRequest('/api/delete-community-post', user, { postId: post.id });
-    state.feedNewestPosts = state.feedNewestPosts.filter((item) => item.id !== post.id);
-    state.feedOlderPosts = state.feedOlderPosts.filter((item) => item.id !== post.id);
-    window.posts = window.posts.filter((item) => item.id !== post.id);
-    state.profilePostsByUid.forEach((profileState) => {
-      profileState.posts = profileState.posts.filter((item) => item.id !== post.id);
-    });
-    window.render?.();
+    removeCommunityPostFromState(post.id);
     showError('Post, media, likes, and comments deleted.');
   } catch (error) {
     console.error('Community post deletion failed:', error);
     showError(error.message || 'Post could not be deleted.');
   } finally {
     if (button?.isConnected) button.disabled = false;
+  }
+}
+
+function removeCommunityPostFromState(postId) {
+  state.feedNewestPosts = state.feedNewestPosts.filter((item) => item.id !== postId);
+  state.feedOlderPosts = state.feedOlderPosts.filter((item) => item.id !== postId);
+  window.posts = window.posts.filter((item) => item.id !== postId);
+  state.profilePostsByUid.forEach((profileState) => {
+    profileState.posts = profileState.posts.filter((item) => item.id !== postId);
+  });
+  window.render?.();
+}
+
+function closeCommunitySafetyDialog() {
+  const modal = document.querySelector('#modal');
+  modal?.classList.remove('community-safety-modal');
+  modal?.replaceChildren();
+  modal?.style.removeProperty('max-height');
+  modal?.style.removeProperty('overflow-y');
+  document.querySelector('#ovM')?.classList.remove('on');
+}
+
+function openCommunityReportDialog(type, postId, commentId = '') {
+  const user = requireUser();
+  if (!user) return;
+  const modal = document.querySelector('#modal');
+  if (!modal) return;
+
+  modal.replaceChildren();
+  modal.classList.add('community-safety-modal');
+  modal.style.maxHeight = 'min(85dvh, 780px)';
+  modal.style.overflowY = 'auto';
+  const heading = document.createElement('div');
+  heading.className = 'cphead';
+  const title = document.createElement('h2');
+  title.textContent = `Report ${type}`;
+  const close = document.createElement('button');
+  close.className = 'x2';
+  close.type = 'button';
+  close.textContent = '×';
+  close.setAttribute('aria-label', 'Close report form');
+  close.addEventListener('click', closeCommunitySafetyDialog);
+  heading.append(title, close);
+
+  const label = document.createElement('label');
+  label.className = 'f';
+  label.textContent = 'Why are you reporting this?';
+  const select = document.createElement('select');
+  select.className = 'in';
+  [
+    ['spam', 'Spam'],
+    ['abuse', 'Abuse or harassment'],
+    ['personal_info', 'Someone else’s personal information'],
+    ['other', 'Other'],
+  ].forEach(([value, text]) => {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = text;
+    select.append(option);
+  });
+  label.append(select);
+
+  const actions = document.createElement('div');
+  actions.style.cssText = 'display:flex;justify-content:flex-end;gap:8px';
+  const cancel = document.createElement('button');
+  cancel.className = 'btn g';
+  cancel.type = 'button';
+  cancel.textContent = 'Cancel';
+  cancel.addEventListener('click', closeCommunitySafetyDialog);
+  const submit = document.createElement('button');
+  submit.className = 'btn';
+  submit.type = 'button';
+  submit.textContent = 'Submit report';
+  submit.addEventListener('click', async () => {
+    submit.disabled = true;
+    try {
+      await apiRequest('/api/report-community-content', user, {
+        targetType: type,
+        postId,
+        ...(type === 'comment' ? { commentId } : {}),
+        reason: select.value,
+      });
+      closeCommunitySafetyDialog();
+      showError('Report sent to Community moderators.');
+    } catch (error) {
+      showError(error.message || 'Report could not be submitted.');
+      submit.disabled = false;
+    }
+  });
+  actions.append(cancel, submit);
+  modal.append(heading, label, actions);
+  document.querySelector('#ovM')?.classList.add('on');
+}
+
+function appendReportText(parent, label, value) {
+  const row = document.createElement('p');
+  row.style.cssText = 'margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere';
+  const strong = document.createElement('strong');
+  strong.textContent = `${label}: `;
+  const text = document.createElement('span');
+  text.textContent = String(value || '(empty)');
+  row.append(strong, text);
+  parent.append(row);
+}
+
+async function loadCommunityReports(button) {
+  const user = requireUser();
+  if (!user) return;
+  if (button) button.disabled = true;
+  const modal = document.querySelector('#modal');
+  if (!modal) return;
+  modal.replaceChildren();
+  modal.classList.add('community-safety-modal');
+  modal.style.maxHeight = 'min(85dvh, 780px)';
+  modal.style.overflowY = 'auto';
+
+  const heading = document.createElement('div');
+  heading.className = 'cphead';
+  const title = document.createElement('h2');
+  title.textContent = 'Community reports';
+  const close = document.createElement('button');
+  close.className = 'x2';
+  close.type = 'button';
+  close.textContent = '×';
+  close.setAttribute('aria-label', 'Close reports');
+  close.addEventListener('click', closeCommunitySafetyDialog);
+  heading.append(title, close);
+  const status = document.createElement('p');
+  status.textContent = 'Loading open reports…';
+  modal.append(heading, status);
+  document.querySelector('#ovM')?.classList.add('on');
+
+  try {
+    const { reports } = await apiRequest('/api/list-community-reports', user, {});
+    status.remove();
+    if (!reports.length) {
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = 'There are no open Community reports.';
+      modal.append(empty);
+      return;
+    }
+    reports.forEach((report) => {
+      const card = document.createElement('section');
+      card.className = 'card';
+      card.style.cssText = 'padding:12px;margin:10px 0';
+      const reportTitle = document.createElement('h3');
+      reportTitle.textContent = `${report.targetType === 'post' ? 'Post' : 'Comment'} report · ${report.reason || 'other'}`;
+      card.append(reportTitle);
+      appendReportText(card, 'Reported by', report.reporterUid);
+      appendReportText(card, 'Author', report.targetAuthor);
+      if (report.targetType === 'comment') appendReportText(card, 'Post context', report.postText);
+      appendReportText(card, 'Content', report.targetText);
+      if (!report.targetExists) {
+        const missing = document.createElement('p');
+        missing.textContent = 'The reported content no longer exists.';
+        card.append(missing);
+      }
+
+      const actions = document.createElement('div');
+      actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:10px';
+      const handle = async (resolution) => {
+        try {
+          await apiRequest('/api/resolve-community-report', user, {
+            reportId: report.id,
+            status: resolution,
+          });
+          await loadCommunityReports(button);
+        } catch (error) {
+          showError(error.message || 'Report could not be updated.');
+        }
+      };
+      if (report.targetExists) {
+        const remove = document.createElement('button');
+        remove.className = 'btn g';
+        remove.type = 'button';
+        remove.textContent = `Delete ${report.targetType}`;
+        remove.addEventListener('click', async () => {
+          if (!window.confirm(`Delete this ${report.targetType}? This cannot be undone.`)) return;
+          remove.disabled = true;
+          try {
+            if (report.targetType === 'post') {
+              await apiRequest('/api/delete-community-post', user, { postId: report.targetId });
+              removeCommunityPostFromState(report.targetId);
+            } else {
+              const result = await apiRequest('/api/delete-community-comment', user, {
+                postId: report.postId,
+                commentId: report.commentId,
+              });
+              const post = findCommunityPost(report.postId);
+              if (post) {
+                post.commentCount = Number(result.commentCount ?? post.commentCount);
+                post._commentsLoaded = false;
+                if (post.open) await loadComments(post);
+              }
+            }
+            await handle('resolved');
+          } catch (error) {
+            showError(error.message || 'Reported content could not be deleted.');
+            remove.disabled = false;
+          }
+        });
+        actions.append(remove);
+      }
+      [['resolved', 'Mark resolved'], ['dismissed', 'Dismiss']].forEach(([value, text]) => {
+        const action = document.createElement('button');
+        action.className = 'btn g';
+        action.type = 'button';
+        action.textContent = text;
+        action.addEventListener('click', () => void handle(value));
+        actions.append(action);
+      });
+      card.append(actions);
+      modal.append(card);
+    });
+  } catch (error) {
+    status.textContent = error.message || 'Reports could not be loaded.';
+  } finally {
+    if (button?.isConnected) button.disabled = false;
+  }
+}
+
+async function syncCommunityModerationButton(user) {
+  document.querySelector('#communityModeration')?.remove();
+  if (!user) return;
+  try {
+    const { doc, getDoc } = await modules();
+    const adminSnapshot = await getDoc(doc(db, 'admins', user.uid));
+    if (!adminSnapshot.exists() || state.user?.uid !== user.uid) return;
+    const button = document.createElement('button');
+    button.id = 'communityModeration';
+    button.className = 'btn g';
+    button.type = 'button';
+    button.textContent = 'Reports';
+    button.setAttribute('aria-label', 'Open Community reports');
+    document.querySelector('#theme')?.before(button);
+  } catch (error) {
+    console.error('Community moderation access could not be checked:', error);
+    showError('Community moderation controls could not be loaded.');
   }
 }
 
@@ -1855,6 +2088,27 @@ function interceptClick(event) {
   const target = event.target instanceof Element ? event.target : null;
   if (!target) return;
 
+  const moderationButton = target.closest('#communityModeration');
+  if (moderationButton) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    void loadCommunityReports(moderationButton);
+    return;
+  }
+
+  const reportButton = target.closest('[data-community-report]');
+  if (reportButton) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const [type, postId, commentId] = reportButton.dataset.communityReport.split(':');
+    if (!['post', 'comment'].includes(type) || !postId || type === 'comment' && !commentId) {
+      showError('This content could not be reported.');
+      return;
+    }
+    openCommunityReportDialog(type, postId, commentId);
+    return;
+  }
+
   const profilePostsButton = target.closest('[data-community-profile-more],[data-community-profile-retry]');
   if (profilePostsButton) {
     event.preventDefault();
@@ -2123,6 +2377,44 @@ function interceptChange(event) {
   }
 }
 
+function addCommunityReportControls() {
+  const uid = state.user?.uid;
+  if (!uid) return;
+  document.querySelectorAll('#main article.post').forEach((article) => {
+    const avatar = article.querySelector('[data-community-post-avatar]');
+    const postId = avatar?.dataset.communityPostAvatar;
+    const post = postId && findCommunityPost(postId);
+    if (post && post.authorUid !== uid) {
+      const menu = article.querySelector('.menu');
+      if (menu && !menu.querySelector('[data-community-report]')) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.communityReport = `post:${postId}`;
+        button.textContent = 'Report post';
+        menu.append(button);
+      }
+    }
+
+    article.querySelectorAll('.cx').forEach((container) => {
+      const commentAvatar = container.querySelector('[data-community-comment-avatar-post]');
+      const commentPostId = commentAvatar?.dataset.communityCommentAvatarPost;
+      const commentId = commentAvatar?.dataset.communityCommentAvatarId;
+      const commentPost = commentPostId && findCommunityPost(commentPostId);
+      const comment = commentPost?.cm
+        .flatMap((item) => [item, ...(item.rep || [])])
+        .find((item) => item.id === commentId);
+      const actions = container.querySelector('.ca');
+      if (!comment || comment.authorUid === uid || !actions ||
+          actions.querySelector('[data-community-report]')) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.communityReport = `comment:${commentPostId}:${commentId}`;
+      button.textContent = 'Report';
+      actions.append(button);
+    });
+  });
+}
+
 resetPreviewData();
 const renderCommunity = window.render;
 window.render = () => {
@@ -2135,6 +2427,7 @@ window.render = () => {
       if (post) article.id = `post-${post.id}`;
     });
   }
+  addCommunityReportControls();
   const targetId = new URLSearchParams(location.hash.slice(1)).get('post');
   if (targetId) {
     requestAnimationFrame(() => document.getElementById(`post-${targetId}`)?.scrollIntoView());
@@ -2173,6 +2466,7 @@ if (!isFirebaseConfigured) {
       state.profilePostsByUid.clear();
     }
     state.user = user;
+    void syncCommunityModerationButton(user);
     if (communityMessenger) {
       void communityMessenger.setUser(user, state.profile).catch((error) => {
         console.error('Community messenger authentication failed:', error);

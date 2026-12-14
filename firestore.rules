@@ -955,14 +955,7 @@ service cloud.firestore {
       allow get: if communityAdmin() ||
         (communitySignedIn() && resource.data.reporterUid == request.auth.uid);
       allow list: if communityAdmin() && request.query.limit <= 50;
-      allow create: if communityActive() &&
-        request.resource.data.keys().hasOnly(['reporterUid', 'targetType', 'targetId', 'reason', 'createdAt', 'status']) &&
-        request.resource.data.reporterUid == request.auth.uid &&
-        request.resource.data.targetType in ['post', 'comment', 'user'] &&
-        request.resource.data.targetId is string &&
-        request.resource.data.reason is string && request.resource.data.reason.size() <= 1000 &&
-        request.resource.data.createdAt == request.time &&
-        request.resource.data.status == 'open';
+      allow create: if false;
       allow update, delete: if communityAdmin();
     }
 
