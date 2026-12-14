@@ -34,6 +34,9 @@ const navLoggedOut = document.getElementById('navAuthLoggedOut');
 const navLoggedIn = document.getElementById('navAuthLoggedIn');
 const headerSignInBtn = document.getElementById('headerSignInBtn');
 const mobileAccountBtn = document.getElementById('mobileAccountBtn');
+const mobileAccountAvatar = document.getElementById('mobileAccountAvatar');
+const mobileAccountFallbackIcon = document.getElementById('mobileAccountFallbackIcon');
+const mobileNav = document.getElementById('nav');
 const courseGateSignInBtn = document.getElementById('courseGateSignInBtn');
 const userChipBtn = document.getElementById('userChipBtn');
 const userChipAvatar = document.getElementById('userChipAvatar');
@@ -122,9 +125,14 @@ document.addEventListener('keydown', (e) => {
 });
 
 headerSignInBtn?.addEventListener('click', () => openAuthModal());
-mobileAccountBtn?.addEventListener('click', () => {
-  if (!navLoggedIn?.classList.contains('hidden')) userChipBtn?.click();
-  else openAuthModal();
+mobileAccountBtn?.addEventListener('click', (event) => {
+  event.stopPropagation();
+  if (!navLoggedIn?.classList.contains('hidden')) {
+    mobileNav?.classList.add('open');
+    userChipBtn?.click();
+  } else {
+    openAuthModal();
+  }
 });
 courseGateSignInBtn?.addEventListener('click', () => openAuthModal());
 
@@ -295,23 +303,31 @@ function renderLoggedIn(user, isAdmin) {
   userChipName.textContent = 'My Account';
   userDropdownEmail.textContent = user.email || '';
   linkGoogleAccountBtn?.classList.toggle('hidden', user.providerData.some((provider) => provider.providerId === 'google.com'));
+  userChipInitial.textContent = name.charAt(0).toUpperCase();
+  renderAccountAvatar(userChipAvatar, userChipInitial, user.photoURL, name);
+  renderAccountAvatar(mobileAccountAvatar, mobileAccountFallbackIcon, user.photoURL, `${name} profile picture`);
+}
 
-  if (user.photoURL) {
-    userChipAvatar.src = user.photoURL;
-    userChipAvatar.alt = name;
-    userChipAvatar.classList.remove('hidden');
-    userChipInitial.classList.add('hidden');
-    userChipAvatar.onerror = () => {
-      userChipAvatar.classList.add('hidden');
-      userChipInitial.classList.remove('hidden');
-      userChipInitial.textContent = name.charAt(0).toUpperCase();
-    };
-  } else {
-    userChipAvatar.classList.add('hidden');
-    userChipInitial.classList.remove('hidden');
-    userChipInitial.textContent = name.charAt(0).toUpperCase();
+function renderAccountAvatar(image, fallback, photoURL, altText) {
+  if (!image) return;
+  image.onerror = null;
+  if (!photoURL) {
+    image.removeAttribute('src');
+    image.alt = '';
+    image.classList.add('hidden');
+    fallback?.classList.remove('hidden');
+    return;
   }
 
+  image.onerror = () => {
+    image.removeAttribute('src');
+    image.classList.add('hidden');
+    fallback?.classList.remove('hidden');
+  };
+  image.src = photoURL;
+  image.alt = altText;
+  image.classList.remove('hidden');
+  fallback?.classList.add('hidden');
 }
 
 if (!isFirebaseConfigured) {

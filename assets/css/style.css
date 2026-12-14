@@ -1278,6 +1278,20 @@ footer {
   cursor: pointer;
 }
 
+.mobile-account-avatar {
+  display: block;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border: 1px solid rgba(201, 243, 91, .36);
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.mobile-account-avatar.hidden {
+  display: none;
+}
+
 @media (max-width: 860px) {
 
   #header,
