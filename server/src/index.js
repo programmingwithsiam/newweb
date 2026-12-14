@@ -68,7 +68,7 @@ app.use(cors({
         return callback(new Error('Origin not allowed by CORS.'));
     },
     methods: ['GET', 'POST', 'OPTIONS'],
-    allowedHeaders: ['Authorization', 'Content-Type', 'X-Firebase-AppCheck']
+    allowedHeaders: ['Authorization', 'Content-Type']
 }));
 app.use(express.json({ limit: '16kb' }));
 app.use((req, _res, next) => {

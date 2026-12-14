@@ -23,9 +23,8 @@ profile documents.
 3. Configure the Vercel server environment with `FIREBASE_SERVICE_ACCOUNT`,
    `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`.
    Keep the service-account JSON and Cloudinary secret server-side.
-4. If `REQUIRE_APP_CHECK=true`, register the site's reCAPTCHA v3 key with
-   Firebase App Check and verify that both production and local origins are
-   accepted. The client sends an App Check token to the Community APIs.
+4. Community APIs authenticate requests with Firebase Authentication ID
+   tokens; they do not require Firebase App Check tokens.
 5. The media APIs currently allow `https://codewithsiam.vercel.app`. Update
    `PRODUCTION_ORIGIN` in `server/community-media.cjs` if production uses a
    different domain.

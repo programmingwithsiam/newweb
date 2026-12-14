@@ -10,7 +10,6 @@ The backend requires:
 
 - `FIREBASE_SERVICE_ACCOUNT`: service-account JSON or a path to a private JSON file.
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`: server-side media credentials.
-- Firebase App Check tokens are required by default in production; the frontend must send them. Set `REQUIRE_APP_CHECK=true` in other environments that enforce App Check.
 - `ALLOWED_ORIGINS`: exact browser origins allowed to call the API.
 - `PORT`: optional; defaults to `3001` locally and is assigned by the hosting platform.
 
@@ -38,7 +37,7 @@ curl -i http://localhost:3001/health
 - Set the existing Firebase web configuration in the frontend as required by the Firebase setup.
 - Configure `FIREBASE_SERVICE_ACCOUNT` as a server-only secret for Firebase Admin functions.
 - Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` as server-only secrets.
-- Keep Firebase App Check enabled and configure the production provider/domain; production requires App Check unless explicitly disabled.
+- Protected API requests use Firebase Authentication ID tokens; posting, commenting, reactions, follows, and uploads retain their server-side authorization and rate limits.
 - Do not configure OTP hashing secrets or SMTP credentials; the project does not send OTP email.
 
 ### Separate Express backend (if used)

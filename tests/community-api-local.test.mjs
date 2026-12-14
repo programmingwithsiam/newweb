@@ -15,14 +15,6 @@ test('production CORS excludes loopback origins even when configured', () => {
   assert.ok(getAllowedOrigins('development').has('http://localhost:5173'));
 });
 
-test('App Check is required by default in production and remains optional in development', () => {
-  const media = require('../server/community-media.cjs');
-  assert.equal(media.isAppCheckRequired('production', undefined), true);
-  assert.equal(media.isAppCheckRequired('production', 'false'), false);
-  assert.equal(media.isAppCheckRequired('development', undefined), false);
-  assert.equal(media.isAppCheckRequired('development', 'true'), true);
-});
-
 test('local Community media API is routed and returns JSON auth errors', async (t) => {
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -58,11 +50,12 @@ test('local Community social APIs are routed and reject unauthenticated actions'
     headers: {
       Origin: origin,
       'Access-Control-Request-Method': 'POST',
-      'Access-Control-Request-Headers': 'authorization,content-type,x-firebase-appcheck',
+      'Access-Control-Request-Headers': 'authorization,content-type',
     },
   });
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get('access-control-allow-origin'), origin);
+  assert.equal(preflight.headers.get('access-control-allow-headers'), 'Authorization,Content-Type');
 
   for (const path of [
     '/api/create-community-post',

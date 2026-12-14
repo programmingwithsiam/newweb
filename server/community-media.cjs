@@ -2,7 +2,6 @@ const crypto = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const { isAbsolute, resolve } = require('node:path');
 const { getApps, initializeApp, cert } = require('firebase-admin/app');
-const { getAppCheck } = require('firebase-admin/app-check');
 const { getAuth } = require('firebase-admin/auth');
 const { getDatabase, ServerValue } = require('firebase-admin/database');
 const { FieldValue, getFirestore } = require('firebase-admin/firestore');
@@ -49,10 +48,6 @@ function isCommunityIdentityAllowed(decoded) {
   return decoded?.email_verified === true || decoded?.firebase?.sign_in_provider === 'google.com';
 }
 
-function isAppCheckRequired(nodeEnv = process.env.NODE_ENV, setting = process.env.REQUIRE_APP_CHECK) {
-  return setting === 'true' || (nodeEnv === 'production' && setting !== 'false');
-}
-
 function cloudinaryConfig() {
   const { CLOUDINARY_CLOUD_NAME: cloud, CLOUDINARY_API_KEY: key, CLOUDINARY_API_SECRET: secret } = process.env;
   if (!cloud || !/^[a-z0-9-]+$/i.test(cloud) || !key || !secret) {
@@ -67,7 +62,7 @@ function setCors(request, response) {
   if (origin === PRODUCTION_ORIGIN || localAllowed) {
     response.setHeader('Access-Control-Allow-Origin', origin);
     response.setHeader('Vary', 'Origin');
-    response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Firebase-AppCheck');
+    response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
     response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   }
   return origin === PRODUCTION_ORIGIN || localAllowed;
@@ -105,21 +100,6 @@ async function authenticate(request, { requireRecentAuth = false } = {}) {
     const error = new Error('This account is not permitted to upload media.');
     error.status = 403;
     throw error;
-  }
-  if (isAppCheckRequired()) {
-    const appCheckToken = request.headers['x-firebase-appcheck'];
-    if (!appCheckToken) {
-      const error = new Error('App Check token is required.');
-      error.status = 401;
-      throw error;
-    }
-    try {
-      await getAppCheck().verifyToken(appCheckToken);
-    } catch {
-      const error = new Error('App Check token is invalid.');
-      error.status = 401;
-      throw error;
-    }
   }
   return { uid: decoded.uid, db, realtime, decoded };
 }
@@ -387,7 +367,6 @@ module.exports = {
   fail,
   isCommunityAdmin,
   isCommunityIdentityAllowed,
-  isAppCheckRequired,
   json,
   mediaAssetId,
   parseJsonBody,

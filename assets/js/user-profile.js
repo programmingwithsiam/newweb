@@ -1,4 +1,4 @@
-import { auth, db, getAppCheckToken } from './firebase-init.js';
+import { auth, db } from './firebase-init.js';
 import { observeAuthState, redirectToAuthPrompt } from './auth.js?v=20261001-auth-flow-1';
 import { fetchAllCourses, fetchUserPayments } from './courses-db.js?v=20261213-smart-content-loading-1';
 
@@ -159,11 +159,6 @@ async function setCommunityFollow(followingUid, following) {
     Authorization: `Bearer ${await currentUser.getIdToken()}`,
     'Content-Type': 'application/json',
   };
-  try {
-    headers['X-Firebase-AppCheck'] = await getAppCheckToken();
-  } catch (error) {
-    console.error('App Check token could not be obtained for the profile follow action:', error);
-  }
   const response = await fetch(new URL('/api/toggle-follow', communityApiOrigin), {
     method: 'POST',
     headers,

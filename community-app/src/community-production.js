@@ -1,4 +1,4 @@
-import { app, db, getAppCheckToken, isFirebaseConfigured } from '../../assets/js/firebase-init.js';
+import { app, db, isFirebaseConfigured } from '../../assets/js/firebase-init.js';
 import { ADMIN_EMAIL, observeAuthState, redirectToAuthPrompt } from '../../assets/js/auth.js';
 import { createCommunityMessengerAdapter } from './community-messenger.js';
 import {
@@ -477,11 +477,6 @@ async function apiRequest(path, user, body) {
     Authorization: `Bearer ${await user.getIdToken()}`,
     'Content-Type': 'application/json',
   };
-  try {
-    headers['X-Firebase-AppCheck'] = await getAppCheckToken();
-  } catch (error) {
-    console.error('Community App Check token could not be obtained:', error);
-  }
 
   const response = await fetch(new URL(path, COMMUNITY_API_ORIGIN), {
     method: 'POST',

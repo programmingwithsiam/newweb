@@ -64,7 +64,6 @@ let app = null;
 let auth = null;
 let db = null;
 let storage = null;
-let appCheckTokenService = null;
 
 if (isFirebaseConfigured) {
   try {
@@ -98,19 +97,3 @@ if (isFirebaseConfigured) {
 }
 
 export { app, auth, db, storage };
-
-export async function getAppCheckToken() {
-  if (!app) throw new Error('Firebase is not configured.');
-  if (!appCheckTokenService) {
-    appCheckTokenService = import('https://www.gstatic.com/firebasejs/10.13.0/firebase-app-check.js')
-      .then(({ getToken, initializeAppCheck, ReCaptchaV3Provider }) => ({
-        getToken,
-        instance: initializeAppCheck(app, {
-          provider: new ReCaptchaV3Provider('6LfEirQtAAAAAD2bQLLMveIf4pvufTyOcrQ570hO'),
-          isTokenAutoRefreshEnabled: true,
-        }),
-      }));
-  }
-  const { getToken, instance } = await appCheckTokenService;
-  return (await getToken(instance, false)).token;
-}
