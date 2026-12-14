@@ -8,7 +8,7 @@ Requires Node.js 20 or newer. Copy `server/.env.example` to `server/.env` for lo
 
 The backend requires:
 
-- `FIREBASE_SERVICE_ACCOUNT`: service-account JSON or a path to a private JSON file.
+- `FIREBASE_SERVICE_ACCOUNT`: service-account JSON or a path to a private JSON file. On Vercel, set this environment variable to the full JSON and mark it server-only/sensitive.
 - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`: server-side media credentials.
 - `ALLOWED_ORIGINS`: exact browser origins allowed to call the API.
 - `PORT`: optional; defaults to `3001` locally and is assigned by the hosting platform.
@@ -35,7 +35,7 @@ curl -i http://localhost:3001/health
 ### Vercel frontend/API functions
 
 - Set the existing Firebase web configuration in the frontend as required by the Firebase setup.
-- Configure `FIREBASE_SERVICE_ACCOUNT` as a server-only secret for Firebase Admin functions.
+- Set `FIREBASE_SERVICE_ACCOUNT` to the complete service-account JSON as a server-only Vercel environment variable. Do not upload or commit the JSON file.
 - Configure `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` as server-only secrets.
 - Protected API requests use Firebase Authentication ID tokens; posting, commenting, reactions, follows, and uploads retain their server-side authorization and rate limits.
 - Do not configure OTP hashing secrets or SMTP credentials; the project does not send OTP email.
