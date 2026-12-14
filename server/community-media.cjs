@@ -13,12 +13,10 @@ const SOCIAL_ACTION_INTERVAL_MS = 300;
 const PRODUCTION_ORIGIN = 'https://codewithsiam.vercel.app';
 const FIREBASE_DATABASE_URL = 'https://mylatestweb-fd3d7-default-rtdb.asia-southeast1.firebasedatabase.app';
 
-function firebaseAdmin() {
-  let app = getApps().find((item) => item.name === '[DEFAULT]');
-  if (!app) {
-    const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
-    if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT is not configured.');
-    let serviceAccount;
+function firebaseServiceAccount(environment = process.env) {
+  const raw = environment.FIREBASE_SERVICE_ACCOUNT;
+  let serviceAccount;
+  if (typeof raw === 'string' && raw.trim()) {
     try {
       const setting = raw.trim();
       const contents = setting.startsWith('{')
@@ -28,12 +26,34 @@ function firebaseAdmin() {
     } catch {
       throw new Error('FIREBASE_SERVICE_ACCOUNT must be valid JSON or a readable JSON file.');
     }
-    if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
-      throw new Error('FIREBASE_SERVICE_ACCOUNT is missing required service-account fields.');
-    }
-    serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
+  } else {
+    serviceAccount = {
+      project_id: environment.FIREBASE_PROJECT_ID ||
+        environment.GOOGLE_CLOUD_PROJECT ||
+        environment.GCLOUD_PROJECT,
+      client_email: environment.FIREBASE_CLIENT_EMAIL,
+      private_key: environment.FIREBASE_PRIVATE_KEY,
+    };
+  }
+  if (typeof serviceAccount?.project_id !== 'string' ||
+      typeof serviceAccount.client_email !== 'string' ||
+      typeof serviceAccount.private_key !== 'string' ||
+      !serviceAccount.project_id.trim() ||
+      !serviceAccount.client_email.trim() ||
+      !serviceAccount.private_key.trim()) {
+    throw new Error(
+      'Configure FIREBASE_SERVICE_ACCOUNT JSON or all three of FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY.',
+    );
+  }
+  serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
+  return serviceAccount;
+}
+
+function firebaseAdmin() {
+  let app = getApps().find((item) => item.name === '[DEFAULT]');
+  if (!app) {
     app = initializeApp({
-      credential: cert(serviceAccount),
+      credential: cert(firebaseServiceAccount()),
       databaseURL: process.env.FIREBASE_DATABASE_URL || FIREBASE_DATABASE_URL,
     });
   }
@@ -364,6 +384,7 @@ module.exports = {
   deleteUserMedia,
   deleteOwnedDocuments,
   firebaseAdmin,
+  firebaseServiceAccount,
   fail,
   isCommunityAdmin,
   isCommunityIdentityAllowed,

@@ -15,6 +15,43 @@ test('production CORS excludes loopback origins even when configured', () => {
   assert.ok(getAllowedOrigins('development').has('http://localhost:5173'));
 });
 
+test('Firebase Admin accepts service-account JSON or separate server environment fields', () => {
+  const media = require('../server/community-media.cjs');
+  const serviceAccount = {
+    project_id: 'test-project',
+    client_email: 'firebase-admin@test-project.iam.gserviceaccount.com',
+    private_key: 'private-key-line-1\\nprivate-key-line-2',
+  };
+  assert.deepEqual(media.firebaseServiceAccount({
+    FIREBASE_SERVICE_ACCOUNT: JSON.stringify(serviceAccount),
+  }), {
+    ...serviceAccount,
+    private_key: 'private-key-line-1\nprivate-key-line-2',
+  });
+  assert.deepEqual(media.firebaseServiceAccount({
+    FIREBASE_PROJECT_ID: 'test-project',
+    FIREBASE_CLIENT_EMAIL: serviceAccount.client_email,
+    FIREBASE_PRIVATE_KEY: serviceAccount.private_key,
+  }), {
+    ...serviceAccount,
+    private_key: 'private-key-line-1\nprivate-key-line-2',
+  });
+  assert.throws(() => media.firebaseServiceAccount({
+    FIREBASE_PROJECT_ID: 'test-project',
+  }), /Configure FIREBASE_SERVICE_ACCOUNT JSON/);
+});
+
+test('Cloudinary signatures use sorted upload parameters and the API secret', () => {
+  const media = require('../server/community-media.cjs');
+  assert.equal(media.cloudinarySignature({
+    allowed_formats: 'jpg,png,webp',
+    asset_folder: 'users/test-user/image',
+    overwrite: 'false',
+    public_id: 'users/test-user/image/upload-123',
+    timestamp: '1700000000',
+  }, 'test-secret'), '90e60be2f58c0e2d55402ad9b7fa125fcb34b13b');
+});
+
 test('local Community media API is routed and returns JSON auth errors', async (t) => {
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -128,9 +165,9 @@ test('signed upload endpoint accepts 100 MB Community videos', async () => {
     },
   });
   media.cloudinaryConfig = () => ({ cloud: 'test-cloud', key: 'test-key', secret: 'test-secret' });
-  media.cloudinarySignature = (params) => {
+  media.cloudinarySignature = (params, secret) => {
     signedParams = params;
-    return 'test-signature';
+    return original.cloudinarySignature(params, secret);
   };
 
   const handlerPath = require.resolve('../server/handlers/sign-upload.cjs');
@@ -169,6 +206,7 @@ test('signed upload endpoint accepts 100 MB Community videos', async () => {
     assert.ok(body.publicId.startsWith(`${body.assetFolder}/`));
     assert.equal('publicIdPrefix' in body, false);
     assert.equal('public_id_prefix' in signedParams, false);
+    assert.equal(body.signature, media.cloudinarySignature(signedParams, 'test-secret'));
 
     await handler({
       method: 'POST',
@@ -182,6 +220,8 @@ test('signed upload endpoint accepts 100 MB Community videos', async () => {
     assert.equal(response.statusCode, 200);
     assert.equal(videoBody.maxBytes, 100 * 1024 * 1024);
     assert.equal(videoBody.resourceType, 'video');
+    assert.equal(videoBody.allowedFormats, 'mp4,webm');
+    assert.equal(videoBody.signature, media.cloudinarySignature(signedParams, 'test-secret'));
   } finally {
     media.authenticate = original.authenticate;
     media.cloudinaryConfig = original.cloudinaryConfig;
